@@ -37,6 +37,9 @@ function Footer() {
               <li className="mb-2">
                 <Link to="/contact">Contact</Link>
               </li>
+              <li className="mb-2">
+                <Link to="/newsletter">Newsletter signup</Link>
+              </li>
             </ul>
           </Col>
           <Col md={4}>

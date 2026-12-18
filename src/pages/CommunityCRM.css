@@ -40,3 +40,7 @@
 .crm-unsubscribed { background: #f6e8e6; color: #793b33; }
 .crm-empty { padding: 20px 6px; color: #536458; }
 .crm-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+.crm-group-panel { margin: 12px 0; padding: 12px; border: 1px solid var(--crm-divider); border-radius: 10px; }
+.crm-group-panel summary { cursor: pointer; font-weight: 650; }
+.crm-contact-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.crm-contact-tags span { background: var(--crm-wash); color: var(--crm-ink); border-radius: 5px; padding: 2px 6px; font-size: .8rem; }

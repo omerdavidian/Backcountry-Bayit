@@ -34,12 +34,15 @@ async function request(body) {
 }
 
 export default function CommunityCRM() {
-  const [data, setData] = useState({contacts: [], campaigns: []});
+  const [data, setData] = useState({contacts: [], campaigns: [], tags: []});
   const [busy, setBusy] = useState("Loading contacts");
   const [notice, setNotice] = useState(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [source, setSource] = useState("");
+  const [tag, setTag] = useState("");
+  const [tagName, setTagName] = useState("");
+  const [assignment, setAssignment] = useState("");
   const [view, setView] = useState("contacts");
   const [selected, setSelected] = useState(new Set());
   const [dialog, setDialog] = useState(null);
@@ -67,12 +70,14 @@ export default function CommunityCRM() {
   const query = search.trim().toLowerCase();
   const people = data.contacts.filter(person =>
     (!status || person.status === status) &&
+    (!tag || person.tagIds?.includes(tag)) &&
     (!source || (person.relationship || "").split(", ").includes(source)) &&
     [person.name, person.email, person.phone, person.since, person.sources].some(value => (value || "").toLowerCase().includes(query))
   );
-  const recipients = data.contacts.filter(person => selected.has(person.id) && person.status === "subscribed");
+  const selection = data.contacts.filter(person => selected.has(person.id));
+  const recipients = selection.filter(person => person.status === "subscribed");
   const subscribed = data.contacts.filter(person => person.status === "subscribed").length;
-  const selectable = people.filter(person => person.status === "subscribed");
+  const selectable = people;
   const allVisibleSelected = selectable.length > 0 && selectable.every(person => selected.has(person.id));
 
   function toggle(ids, checked) {
@@ -116,6 +121,7 @@ export default function CommunityCRM() {
     <header className="crm-header">
       <div><h2 id="crm-title">Community CRM</h2><p>Manage your community contacts and send email updates.</p></div>
       <div className="crm-actions">
+        <a className="btn btn-outline-secondary" href="/newsletter" target="_blank" rel="noreferrer">Newsletter signup page</a>
         <label className={`btn btn-outline-secondary ${busy ? "disabled" : ""}`}>
           <FaFileImport aria-hidden="true" /> Import contacts CSV
           <input type="file" accept=".csv,text/csv" onChange={importFile} disabled={Boolean(busy)} className="visually-hidden" aria-label="Import contacts CSV" />
@@ -146,20 +152,53 @@ export default function CommunityCRM() {
         <Form.Select aria-label="Relationship" value={source} onChange={e => setSource(e.target.value)}>
           <option value="">All relationships</option>{sources.map(value => <option key={value}>{value}</option>)}
         </Form.Select>
+        <Form.Select aria-label="Group tag" value={tag} onChange={e => {setTag(e.target.value); setSelected(new Set());}}>
+          <option value="">All group tags</option>{(data.tags || []).map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
+        </Form.Select>
       </div>
-      <p className="crm-selection" aria-live="polite">{people.length} results{recipients.length ? ` / ${recipients.length} selected` : ""}.
+      <p className="crm-selection" aria-live="polite">{people.length} results{selection.length ? ` / ${selection.length} selected (${recipients.length} subscribed)` : ""}.
         {" "}{recipients.length > 100 ? "Select up to 100 contacts per email." : "Only subscribed contacts can receive campaigns."}
-        {recipients.length > 0 && <button type="button" onClick={() => setSelected(new Set())}>Clear selection</button>}
+        {selection.length > 0 && <button type="button" onClick={() => setSelected(new Set())}>Clear selection</button>}
       </p>
+      <details className="crm-group-panel">
+        <summary>Manage group tags</summary>
+        <Form className="crm-filters mt-2" onSubmit={event => {
+          event.preventDefault();
+          perform("Creating group tag", async () => {
+            await request({action: "createTag", name: tagName});
+            setData(await request());
+            setTagName("");
+            setNotice({variant: "success", text: "Group tag is ready to assign."});
+          });
+        }}>
+          <Form.Control aria-label="New group name" value={tagName} maxLength={60} required onChange={event => setTagName(event.target.value)} placeholder="New group name" />
+          <Button type="submit" disabled={!tagName.trim() || Boolean(busy)}>Create tag</Button>
+        </Form>
+        {selection.length > 0 && Boolean(data.tags?.length) && <div className="crm-filters mt-2">
+          <Form.Select aria-label="Tag for selected contacts" value={assignment} onChange={event => setAssignment(event.target.value)}>
+            <option value="">Choose a tag for selected contacts</option>{data.tags.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
+          </Form.Select>
+          {[false, true].map(remove => <Button key={String(remove)} disabled={!assignment || Boolean(busy)} variant={remove ? "outline-secondary" : "primary"} onClick={() => {
+            const ids = selection.map(person => person.id);
+            perform("Updating group tags", async () => {
+              const result = await request({action: "tagContacts", tagId: assignment, ids, remove});
+              setData(await request());
+              setSelected(new Set());
+              setNotice({variant: "success", text: `Updated tags for ${result.updated} contacts.`});
+            });
+          }}>{remove ? "Remove tag" : "Add tag"}</Button>)}
+        </div>}
+      </details>
       <Table responsive hover className="crm-table">
-        <thead><tr><th><Form.Check aria-label="Select visible subscribed contacts" disabled={!selectable.length} checked={allVisibleSelected}
+        <thead><tr><th><Form.Check aria-label="Select visible contacts" disabled={!selectable.length} checked={allVisibleSelected}
           onChange={e => toggle(selectable.map(person => person.id), e.target.checked)} /></th>
           <th>Contact</th><th>Contact since / source</th><th>Relationship</th><th>Email consent</th></tr></thead>
         <tbody>{people.map(person => <tr key={person.id}>
-          <td><Form.Check aria-label={`Select ${person.email}`} disabled={person.status !== "subscribed"} checked={selected.has(person.id) && person.status === "subscribed"} onChange={e => toggle([person.id], e.target.checked)} /></td>
+          <td><Form.Check aria-label={`Select ${person.email}`} checked={selected.has(person.id)} onChange={e => toggle([person.id], e.target.checked)} /></td>
           <td><strong>{person.name || person.email}</strong><small>{person.email}</small>{person.phone && <small>{person.phone}</small>}</td>
           <td>{person.since || "Date unavailable"}{person.sources && <details><summary>All sources</summary>{person.sources}</details>}</td>
-          <td>{person.relationship || "—"}{person.rsvpStatus && <small>OneTable RSVP: {person.rsvpStatus}</small>}</td>
+          <td>{person.relationship || "—"}{person.rsvpStatus && <small>OneTable RSVP: {person.rsvpStatus}</small>}
+            {!!person.tagIds?.length && <div className="crm-contact-tags">{(data.tags || []).filter(group => person.tagIds.includes(group.id)).map(group => <span key={group.id}>{group.name}</span>)}</div>}</td>
           <td><button type="button" disabled={Boolean(busy)} className={`crm-consent crm-${person.status}`} aria-label={`Edit email consent for ${person.email}: ${statuses[person.status]}`}
             onClick={() => {setConsent({status: person.status, reason: ""}); setDialog({type: "consent", person});}}>{statuses[person.status]}</button>
           </td>

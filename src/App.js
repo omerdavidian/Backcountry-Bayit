@@ -9,6 +9,7 @@ import './styles/theme.css';
 
 // Route-level code splitting: each page loads in its own chunk on demand,
 // keeping the initial bundle small (the heavy Events/calendar page especially).
+const Newsletter = lazy(() => import("./pages/Newsletter"));
 const Home = lazy(() => import('./pages/Home'));
 const About = lazy(() => import('./pages/About'));
 const Events = lazy(() => import('./pages/Events'));
@@ -66,6 +67,7 @@ function App() {
               <Suspense fallback={<PageLoader />}>
                 <Routes>
                   <Route path="/" element={<Home />} />
+                  <Route path="/newsletter" element={<Newsletter />} />
                   <Route path="/about" element={<About />} />
                   <Route path="/events" element={<Events />} />
                   <Route path="/donate" element={<Donate />} />
