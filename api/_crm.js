@@ -4,6 +4,9 @@ const {applyCors, requireAdmin} = require("./_auth");
 const {initAdmin} = require("./firebase-admin");
 const {emailLayout, SITE} = require("./_emailTemplates");
 
+const {requestSignup, confirmSignup} = require("./_newsletter");
+const {createTag, tagContacts} = require("./_crmTags");
+
 const statuses = ["unverified", "subscribed", "unsubscribed"];
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const idPattern = /^[a-f0-9]{64}$/;
@@ -108,22 +111,28 @@ module.exports = async function handler(req, res) {
   if (req.method === "OPTIONS") return res.status(200).end();
   try {
     if (req.query?.unsubscribe !== undefined) return await unsubscribe(req, res);
+    if (req.query?.newsletter === "1") return await requestSignup(req, res, initAdmin().firestore());
+    if (req.query?.confirmNewsletter !== undefined) return await confirmSignup(req, res, initAdmin().firestore());
     const {admin, decoded} = await requireAdmin(req);
     const db = admin.firestore();
     const contacts = db.collection("crmContacts");
     const campaigns = db.collection("crmCampaigns");
+    const tags = db.collection("crmTags");
     if (req.method === "GET") {
-      const [people, history] = await Promise.all([contacts.orderBy("email").get(), campaigns.orderBy("createdAt", "desc").limit(25).get()]);
+      const [people, history, groups] = await Promise.all([contacts.orderBy("email").get(), campaigns.orderBy("createdAt", "desc").limit(25).get(), tags.orderBy("name").get()]);
       return res.json({
         contacts: people.docs.map(doc => {
           const {unsubscribeToken, ...contact} = doc.data();
           return {...contact, id: doc.id};
         }),
+        tags: groups.docs.map(doc => ({id: doc.id, name: doc.get("name")})),
         campaigns: history.docs.map(doc => ({...doc.data(), id: doc.id})),
       });
     }
     if (req.method !== "POST") throw fail(405, "Method not allowed");
     const body = req.body || {};
+    if (body.action === "createTag") return res.json(await createTag(tags, body.name));
+    if (body.action === "tagContacts") return res.json(await tagContacts(admin, db, tags, contacts, body));
     if (body.action === "import") return res.json(await importContacts(db, contacts, body.rows));
     if (body.action === "send") return res.json(await sendCampaign(db, contacts, campaigns, body, decoded.uid));
     if (body.action === "consent" && typeof body.id === "string" && idPattern.test(body.id) && statuses.includes(body.status)) {
