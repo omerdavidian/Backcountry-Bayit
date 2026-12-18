@@ -40,6 +40,8 @@ app.all("/api/delete-user", adaptHandler(deleteUserHandler));
 app.all("/api/send-rsvp-confirmation", adaptHandler(require("./api/send-rsvp-confirmation")));
 app.all("/api/send-bulk-email", adaptHandler(sendBulkEmailHandler));
 
+app.all("/api/crm", adaptHandler(require("./api/_crm")));
+
 // Start server
 app.listen(PORT, () => {
   console.log(`API Server running on http://localhost:${PORT}`);
