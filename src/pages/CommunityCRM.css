@@ -1,0 +1,42 @@
+.community-crm {
+  --crm-ink: #193522;
+  --crm-divider: #d9e3d9;
+  --crm-wash: #edf4ec;
+  color: #24332a;
+  background: #fff;
+  border: 1px solid var(--crm-divider);
+  border-radius: 16px;
+  padding: clamp(16px, 3vw, 30px);
+}
+.crm-header, .crm-actions, .crm-summary, .crm-filters, .crm-tabs {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.crm-header { justify-content: space-between; align-items: flex-start; }
+.crm-header h2 { color: var(--crm-ink); font-weight: 750; margin: 0 0 6px; }
+.crm-header p { color: #536458; }
+.crm-actions .btn { display: inline-flex; align-items: center; gap: 7px; }
+.crm-actions label:focus-within { outline: 2px solid #2f754f; outline-offset: 3px; }
+.crm-summary { background: var(--crm-wash); border-radius: 10px; padding: 14px; margin: 12px 0 22px; gap: 10px 22px; }
+.crm-summary strong { font-size: 1.25rem; margin-right: 3px; color: var(--crm-ink); }
+.crm-tabs { border-bottom: 1px solid var(--crm-divider); margin: 0 0 18px; }
+.crm-tabs button { background: none; border: 0; padding: 8px 12px; border-bottom: 3px solid transparent; color: #415747; }
+.crm-tabs button[aria-current] { color: var(--crm-ink); font-weight: 700; border-color: #33724b; }
+.crm-filters > * { flex: 1 1 150px; width: auto; }
+.crm-filters input { flex-basis: 235px; }
+.crm-selection { margin: 12px 0; color: #536458; }
+.crm-selection button { margin-left: 8px; background: none; border: 0; color: #214e35; text-decoration: underline; }
+.crm-table { min-width: 720px; }
+.crm-table thead th { background: var(--crm-wash); color: var(--crm-ink); vertical-align: middle; }
+.crm-table td { padding-block: 12px; vertical-align: top; overflow-wrap: anywhere; }
+.crm-table td:nth-child(3) { max-width: 260px; }
+.crm-table small { display: block; color: #536458; }
+.crm-table details { font-size: .875rem; color: #415747; }
+.crm-table summary { cursor: pointer; }
+.crm-consent { background: #f4f0e6; color: #624929; border: 1px solid transparent; border-radius: 7px; padding: 4px 9px; font-weight: 650; }
+.crm-consent:hover { border-color: currentColor; }
+.crm-subscribed { background: #e4f1e5; color: #244e31; }
+.crm-unsubscribed { background: #f6e8e6; color: #793b33; }
+.crm-empty { padding: 20px 6px; color: #536458; }
+.crm-preview { white-space: pre-wrap; overflow-wrap: anywhere; }

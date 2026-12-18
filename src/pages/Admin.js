@@ -7,6 +7,7 @@ import {collection, getDocs, deleteDoc, doc} from "firebase/firestore";
 import {db} from "../config/firebase";
 import {FaPlus, FaEdit, FaTrash, FaCalendarAlt, FaSignOutAlt, FaSort, FaSortUp, FaSortDown, FaUserPlus, FaUsers, FaDownload, FaEnvelope, FaLock, FaRedoAlt, FaUserSlash, FaBars, FaChevronRight, FaGlobe} from "react-icons/fa";
 import "./AdminDashboard.css";
+import CommunityCRM from "./CommunityCRM";
 import DashboardPassword from "../components/DashboardPassword";
 import EventFormFields from "../components/EventFormFields";
 import EmailRSVPsModal from "../components/EmailRSVPsModal";
@@ -785,7 +786,7 @@ function Admin({managerView = false}) {
             <nav className="dashboard-menu" aria-label="Dashboard sections">
               {[
                 ["events", "Events", FaCalendarAlt],
-                ...(canManageUsers ? [["users", "Users", FaUsers]] : []),
+                ...(canManageUsers ? [["users", "Users", FaUsers], ["crm", "Community CRM", FaEnvelope]] : []),
                 ["account", "Account & security", FaLock],
               ].map(([section, label, Icon]) => (
                 <button key={section} type="button" className="dashboard-menu-item"
@@ -832,6 +833,7 @@ function Admin({managerView = false}) {
 
           </div>
           <div className="dashboard-content">
+        {canManageUsers && activeTab === "crm" && <CommunityCRM />}
         {activeTab === "account" && <DashboardPassword user={currentUser} />}
 
         {/* Users Tab */}
