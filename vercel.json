@@ -1,7 +1,7 @@
 {
   "rewrites": [
     { "source": "/api/crm", "destination": "/api/send-bulk-email?crm=1" },
-    { "source": "/:page(about|events|newsletter|donate|contact|login|reset-password|admin|manager|zelle)", "destination": "/index.html" },
+    { "source": "/:page(about|events|privacy|terms|newsletter|donate|contact|login|reset-password|admin|manager|zelle)", "destination": "/index.html" },
     { "source": "/manager/profile", "destination": "/index.html" },
     { "source": "/admin/rsvps/:eventId/:eventName", "destination": "/index.html" }
   ],

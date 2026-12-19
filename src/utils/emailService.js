@@ -11,7 +11,7 @@ export const sendRSVPConfirmationEmail = async (rsvpData, eventData, status = 'a
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        rsvpData,
+        rsvpId: rsvpData.id,
         eventData,
         status
       })
