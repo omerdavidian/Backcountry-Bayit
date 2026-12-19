@@ -76,6 +76,7 @@ function Contact() {
                   )}
                   <p className="text-muted">This opens a draft in your email app. You can also email us directly at <a href="mailto:info@bcbayit.org">info@bcbayit.org</a>.</p>
                   <Form onSubmit={handleSubmit}>
+                    <p className="small">This opens your email app. We use your message to respond. <a href="/privacy">Privacy policy</a></p>
                     <Form.Group controlId="contact-name" className="mb-3">
                       <Form.Label>Name *</Form.Label>
                       <Form.Control

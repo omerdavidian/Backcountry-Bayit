@@ -35,7 +35,7 @@ function Events() {
     attendees: [],
     dietaryRestrictions: "",
   });
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false);
   const [rsvpStatus, setRsvpStatus] = useState({show: false, message: "", type: ""});
   const [confirmOneTable, setConfirmOneTable] = useState(false);
   const [showImageModal, setShowImageModal] = useState(false);
@@ -176,7 +176,7 @@ function Events() {
 
   useEffect(() => {
     let active = true;
-    setRemaining(null);
+    if (showRSVPModal) setRemaining(null);
     if (showRSVPModal && selectedEvent?.limitCapacity) {
       rsvpRequest({action: "availability", eventId: selectedEvent.id}).then(data => {
         if (active) setRemaining(data.remaining);
@@ -264,7 +264,9 @@ function Events() {
   // Load saved user information from localStorage
   const loadSavedUserInfo = () => {
     try {
-      const savedInfo = localStorage.getItem("bcb_user_info");
+      localStorage.removeItem("bcb_user_info"); // Legacy default-on preference
+      const savedInfo = localStorage.getItem("bcb_rsvp_opt_in");
+      setRememberMe(Boolean(savedInfo));
       if (savedInfo) {
         const userInfo = JSON.parse(savedInfo);
         setRSVPData({
@@ -304,7 +306,7 @@ function Events() {
         email: data.email,
         phone: data.phone,
       };
-      localStorage.setItem("bcb_user_info", JSON.stringify(userInfo));
+      localStorage.setItem("bcb_rsvp_opt_in", JSON.stringify(userInfo));
     } catch (error) {
       console.error("Error saving user info:", error);
     }
@@ -351,10 +353,9 @@ function Events() {
       } else {
         const message = {approved: "Your RSVP is confirmed.", pending: "Your RSVP is awaiting approval.", waitlist: "You’re on the waitlist."}[result.status];
         showRSVPMessage(message + (result.emailed ? " Check your email for your private RSVP link." : " Use Manage my RSVP to request a link if you need one."), "success");
-        if (rememberMe) saveUserInfo(rsvpData);
-        else localStorage.removeItem("bcb_user_info");
         if (addToCalendar) setShowCalendarOptions(true);
       }
+      if (rememberMe && !result.accepted) saveUserInfo(rsvpData);
     } catch (error) {
       showRSVPMessage(error.message, "danger");
     } finally {
@@ -381,7 +382,6 @@ function Events() {
     try {
       await rsvpRequest({action: "cancel", token: manageToken});
       setManageToken(null);
-      setExistingRSVP(null);
       setShowRSVPModal(false);
       setAlert({show: true, message: "Your RSVP was canceled.", type: "success"});
     } catch (error) {
@@ -505,8 +505,6 @@ function Events() {
       setAlert({show: true, message: "Event updated successfully!", type: "success"});
 
       setShowEditModal(false);
-      setEditingEvent(null);
-      resetEventForm();
       loadEvents();
 
       setTimeout(() => {
@@ -530,7 +528,6 @@ function Events() {
 
         setAlert({show: true, message: "Event deleted successfully!", type: "success"});
         setShowEditModal(false);
-        setEditingEvent(null);
         loadEvents();
         setTimeout(() => {
           setAlert({show: false, message: "", type: ""});
@@ -898,13 +895,21 @@ function Events() {
       {/* RSVP Modal */}
       <Modal
         show={showRSVPModal}
-        onHide={() => {
-          setShowRSVPModal(false);
+        backdrop={rsvpBusy ? "static" : true}
+        keyboard={!rsvpBusy}
+        onHide={() => setShowRSVPModal(false)}
+        onExited={() => {
+          setShowCalendarOptions(false);
           setExistingRSVP(null);
+          setManageToken(null);
+          setConfirmOneTable(false);
+          setAddToCalendar(false);
+          setRememberMe(false);
+          setRSVPData({firstName: "", lastName: "", email: "", phone: "", attendees: [], dietaryRestrictions: ""});
           setRsvpStatus({show: false, message: "", type: ""});
         }}
         size="lg">
-        <Modal.Header closeButton>
+        <Modal.Header closeButton={!rsvpBusy}>
           <Modal.Title>{existingRSVP ? "Manage RSVP for" : "Event details:"} {selectedEvent?.title}</Modal.Title>
         </Modal.Header>
         <Modal.Body>
@@ -923,10 +928,7 @@ function Events() {
               </div>
               <Button
                 variant="link"
-                onClick={() => {
-                  setShowRSVPModal(false);
-                  setShowCalendarOptions(false);
-                }}>
+                onClick={() => setShowRSVPModal(false)}>
                 Close
               </Button>
             </div>
@@ -943,18 +945,19 @@ function Events() {
               registrationClosed={Boolean(selectedEvent && (isEventPast(selectedEvent.date) || selectedEvent.rsvpSources?.website === false))}
 
               handleUnregister={handleUnregister}
-              onCancel={() => {
-                setShowRSVPModal(false);
-                setExistingRSVP(null);
-                setRsvpStatus({show: false, message: "", type: ""});
-              }}
+              onCancel={() => setShowRSVPModal(false)}
               rsvpStatus={rsvpStatus}
               confirmOneTable={confirmOneTable}
               setConfirmOneTable={setConfirmOneTable}
               addToCalendar={addToCalendar}
               setAddToCalendar={setAddToCalendar}
               rememberMe={rememberMe}
-              setRememberMe={setRememberMe}
+              setRememberMe={enabled => {
+                setRememberMe(enabled);
+                if (!enabled) {
+                  try { localStorage.removeItem("bcb_rsvp_opt_in"); } catch { /* Storage unavailable */ }
+                }
+              }}
               eventInfoDisplay={
                 selectedEvent && (
                   <div className="mb-4 bg-light rounded overflow-hidden">
@@ -1029,7 +1032,7 @@ function Events() {
       </Modal>
 
       {/* Edit Event Modal */}
-      <Modal show={showEditModal} onHide={() => setShowEditModal(false)} size="lg">
+      <Modal show={showEditModal} onExited={resetEventForm} onHide={() => setShowEditModal(false)} size="lg">
         <Modal.Header closeButton>
           <Modal.Title>Edit Event</Modal.Title>
         </Modal.Header>

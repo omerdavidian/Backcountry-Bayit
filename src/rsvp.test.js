@@ -52,7 +52,7 @@ async function request(body) {
   await handler({method: 'POST', body}, response);
   return response;
 }
-const register = email => request({action: 'register', eventId: 'dinner', guest: {firstName: 'Alex', lastName: 'Test', email}});
+const register = email => request({action: 'register', eventId: 'dinner', guest: {eventPermission: true, firstName: 'Alex', lastName: 'Test', email}});
 const accessToken = () => send.mock.calls[0][0].text.match(/#rsvp=([a-f0-9]{64})/)[1];
 
 test('concurrent registration preserves capacity and exposes only aggregate availability', async () => {
@@ -70,7 +70,7 @@ test('guest access comes from a private emailed link and cancel releases their s
   expect(send.mock.calls[0][0].to).toBe('guest@example.test');
   const token = accessToken();
   expect((await request({action: 'read', token})).data.guest.email).toBe('guest@example.test');
-  await request({action: 'update', token, guest: {firstName: 'Updated', lastName: 'Test', email: 'other@example.test'}});
+  await request({action: 'update', token, guest: {eventPermission: true, firstName: 'Updated', lastName: 'Test', email: 'other@example.test'}});
   expect((await request({action: 'read', token})).data.guest).toMatchObject({firstName: 'Updated', email: 'guest@example.test'});
   expect((await request({action: 'cancel', token})).statusCode).toBe(200);
   expect((await request({action: 'read', token})).statusCode).toBe(410);
@@ -81,4 +81,24 @@ test('requesting a link does not disclose whether an address has an RSVP', async
   const response = await request({action: 'request', eventId: 'dinner', email: 'unknown@example.test'});
   expect(response.data).toEqual({accepted: true});
   expect(send).not.toHaveBeenCalled();
+});
+
+test('permission is required per purpose and plus-ones are stored without newsletter signup', async () => {
+  const guest = {firstName: 'Test', lastName: 'Owner', email: 'owner@example.test', phone: '5550100',
+    attendees: [{firstName: 'Test', lastName: 'Guest', email: 'PLUS@example.test', phone: '5550101'}],
+    dietaryRestrictions: 'Vegetarian'};
+  const submit = () => request({action: 'register', eventId: 'dinner', guest});
+  for (const permission of ['eventPermission', 'guestPermission', 'mealPermission']) {
+    expect((await submit()).statusCode).toBe(400);
+    guest[permission] = true;
+  }
+  expect(send).not.toHaveBeenCalled();
+  expect((await submit()).statusCode).toBe(200);
+  const token = accessToken();
+  const saved = (await request({action: 'read', token})).data.guest;
+  expect(saved.phone).toBe('5550100');
+  expect(saved.attendees[0]).toMatchObject({email: 'plus@example.test', phone: '5550101'});
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0][0].to).toBe(guest.email);
+  expect((await request({action: 'update', token, guest: saved})).statusCode).toBe(400);
 });

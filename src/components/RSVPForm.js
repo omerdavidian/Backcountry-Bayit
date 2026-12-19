@@ -6,6 +6,7 @@ function RSVPForm({selectedEvent, rsvpData, setRSVPData, handleRSVPSubmit, exist
   const handleRemoveAttendee = (index) => {
     setRSVPData({
       ...rsvpData,
+      guestPermission: false,
       attendees: rsvpData.attendees.filter((_, i) => i !== index),
     });
   };
@@ -13,6 +14,7 @@ function RSVPForm({selectedEvent, rsvpData, setRSVPData, handleRSVPSubmit, exist
   const handleAddAttendee = () => {
     setRSVPData({
       ...rsvpData,
+      guestPermission: false,
       attendees: [...rsvpData.attendees, {firstName: "", lastName: "", email: "", phone: ""}],
     });
   };
@@ -48,7 +50,8 @@ function RSVPForm({selectedEvent, rsvpData, setRSVPData, handleRSVPSubmit, exist
           </Form.Group>
         )}
 
-        {/* Primary Registrant Fields */}
+        <p>We need a unique email for each person for registration and event updates. Phone numbers are optional for event logistics. Nobody joins a mailing list by registering.</p>
+        <p className="small">Read our <a href="/privacy" target="_blank" rel="noreferrer">privacy and cookie policy</a> and <a href="/terms" target="_blank" rel="noreferrer">event terms</a>. Each guest can <a href="/newsletter" target="_blank" rel="noreferrer">join the newsletter separately</a>.</p>
         <Form.Group controlId="rsvp-first" className="mb-3">
           <Form.Label>First Name *</Form.Label>
           <Form.Control type="text" required value={rsvpData.firstName} onChange={(e) => setRSVPData({...rsvpData, firstName: e.target.value})} placeholder="John" autoComplete="given-name" name="firstName" />
@@ -65,7 +68,7 @@ function RSVPForm({selectedEvent, rsvpData, setRSVPData, handleRSVPSubmit, exist
         </Form.Group>
 
         <Form.Group controlId="rsvp-phone" className="mb-3">
-          <Form.Label>Phone Number</Form.Label>
+          <Form.Label>Phone (optional)</Form.Label>
           <Form.Control type="tel" value={rsvpData.phone} onChange={(e) => setRSVPData({...rsvpData, phone: e.target.value})} placeholder="(123) 456-7890" autoComplete="tel" name="phone" />
         </Form.Group>
 
@@ -87,7 +90,7 @@ function RSVPForm({selectedEvent, rsvpData, setRSVPData, handleRSVPSubmit, exist
                 onChange={(e) => {
                   const updated = [...rsvpData.attendees];
                   updated[index].firstName = e.target.value;
-                  setRSVPData({...rsvpData, attendees: updated});
+                  setRSVPData({...rsvpData, guestPermission: false, attendees: updated});
                 }}
                 placeholder="John"
               />
@@ -102,7 +105,7 @@ function RSVPForm({selectedEvent, rsvpData, setRSVPData, handleRSVPSubmit, exist
                 onChange={(e) => {
                   const updated = [...rsvpData.attendees];
                   updated[index].lastName = e.target.value;
-                  setRSVPData({...rsvpData, attendees: updated});
+                  setRSVPData({...rsvpData, guestPermission: false, attendees: updated});
                 }}
                 placeholder="Doe"
               />
@@ -117,21 +120,21 @@ function RSVPForm({selectedEvent, rsvpData, setRSVPData, handleRSVPSubmit, exist
                 onChange={(e) => {
                   const updated = [...rsvpData.attendees];
                   updated[index].email = e.target.value;
-                  setRSVPData({...rsvpData, attendees: updated});
+                  setRSVPData({...rsvpData, guestPermission: false, attendees: updated});
                 }}
                 placeholder="john@example.com"
               />
             </Form.Group>
 
             <Form.Group controlId={`rsvp-guest-${index}-phone`} className="mb-3">
-              <Form.Label>Phone</Form.Label>
+              <Form.Label>Phone (optional)</Form.Label>
               <Form.Control
                 type="tel"
                 value={attendee.phone}
                 onChange={(e) => {
                   const updated = [...rsvpData.attendees];
                   updated[index].phone = e.target.value;
-                  setRSVPData({...rsvpData, attendees: updated});
+                  setRSVPData({...rsvpData, guestPermission: false, attendees: updated});
                 }}
                 placeholder="(123) 456-7890"
               />
@@ -145,13 +148,21 @@ function RSVPForm({selectedEvent, rsvpData, setRSVPData, handleRSVPSubmit, exist
 
         <Form.Group controlId="rsvp-dietary" className="mb-4 mt-3">
           <Form.Label>Dietary Restrictions or Allergies</Form.Label>
-          <Form.Control as="textarea" rows={3} value={rsvpData.dietaryRestrictions} onChange={(e) => setRSVPData({...rsvpData, dietaryRestrictions: e.target.value})} placeholder="Please let us know about any dietary restrictions or allergies..." />
+          <Form.Control as="textarea" rows={3} value={rsvpData.dietaryRestrictions} onChange={(e) => setRSVPData({...rsvpData, mealPermission: false, dietaryRestrictions: e.target.value})} placeholder="Optional. Include only what the kitchen needs." />
         </Form.Group>
 
-        {/* Remember Me Checkbox */}
+        <Form.Check required id="event-permission" className="mb-3"
+          label="I agree to Backcountry Bayit using my details and attendance for this event. Attendance may suggest religious beliefs."
+          checked={rsvpData.eventPermission === true} onChange={e => setRSVPData({...rsvpData, eventPermission: e.target.checked})} />
+        {rsvpData.attendees.length > 0 && <Form.Check required id="guest-permission" className="mb-3"
+          label="I shared the privacy policy with each guest and have their permission to share their details for this event and event updates."
+          checked={rsvpData.guestPermission === true} onChange={e => setRSVPData({...rsvpData, guestPermission: e.target.checked})} />}
+        {rsvpData.dietaryRestrictions?.trim() && <Form.Check required id="meal-permission" className="mb-3"
+          label="I agree to staff using these notes for meal planning. I have permission for any guest notes, including allergy details."
+          checked={rsvpData.mealPermission === true} onChange={e => setRSVPData({...rsvpData, mealPermission: e.target.checked})} />}
         {setRememberMe && (
           <Form.Group className="mb-2">
-            <Form.Check type="checkbox" id="rememberMe" label="Remember my details for next time" checked={rememberMe || false} onChange={(e) => setRememberMe(e.target.checked)} />
+            <Form.Check type="checkbox" id="rememberMe" label="Save my name, email and phone on this device for next time" checked={rememberMe || false} onChange={(e) => setRememberMe(e.target.checked)} />
           </Form.Group>
         )}
 
@@ -172,7 +183,7 @@ function RSVPForm({selectedEvent, rsvpData, setRSVPData, handleRSVPSubmit, exist
               Cancel RSVP
             </Button>
           )}
-          <Button variant="secondary" onClick={onCancel} size="lg">
+          <Button variant="secondary" disabled={busy} onClick={onCancel} size="lg">
             Cancel
           </Button>
         </div>

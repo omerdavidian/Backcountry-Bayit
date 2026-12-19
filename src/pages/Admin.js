@@ -308,7 +308,6 @@ function Admin({managerView = false}) {
       setAlert({show: true, message: editingEvent ? "Event updated successfully!" : "Event created successfully!", type: "success"});
 
       setShowEventModal(false);
-      resetEventForm();
       loadEvents();
     } catch (error) {
       console.error("Error saving event:", error);
@@ -1096,7 +1095,7 @@ function Admin({managerView = false}) {
       </Modal>
 
       {/* Event Modal */}
-      <Modal show={showEventModal} onHide={() => setShowEventModal(false)} size="lg">
+      <Modal show={showEventModal} onExited={resetEventForm} onHide={() => setShowEventModal(false)} size="lg">
         <Modal.Header closeButton>
           <Modal.Title>{editingEvent ? "Edit Event" : "Create New Event"}</Modal.Title>
         </Modal.Header>
@@ -1120,10 +1119,7 @@ function Admin({managerView = false}) {
               </Button>
               <Button
                 variant="secondary"
-                onClick={() => {
-                  setShowEventModal(false);
-                  resetEventForm();
-                }}
+                onClick={() => setShowEventModal(false)}
                 size="lg">
                 Cancel
               </Button>
@@ -1135,10 +1131,8 @@ function Admin({managerView = false}) {
       {/* Email Modal */}
       <EmailRSVPsModal
         show={showEmailModal}
-        onHide={() => {
-          setShowEmailModal(false);
-          setSelectedEventForEmail(null);
-        }}
+        onHide={() => setShowEmailModal(false)}
+        onExited={() => setSelectedEventForEmail(null)}
         event={selectedEventForEmail}
         recipients={
           selectedEventForEmail
