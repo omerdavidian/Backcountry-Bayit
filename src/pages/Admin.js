@@ -57,7 +57,6 @@ function Admin({managerView = false}) {
   const fullName = currentUser?.displayName?.trim();
   const navigate = useNavigate();
   const location = useLocation();
-  const [donationCount, setDonationCount] = useState(0);
   const [activeTab, setActiveTab] = useState(() => {
     return canManageUsers ? sessionStorage.getItem("adminActiveTab") || "events" : "events";
   });
@@ -69,24 +68,6 @@ function Admin({managerView = false}) {
   const [users, setUsers] = useState([]);
   const [events, setEvents] = useState([]);
   const [rsvps, setRSVPs] = useState([]);
-  useEffect(() => {
-    if (!canManageUsers || activeTab === "donations" || localStorage.getItem("gift-alerts") === "off") {
-      setDonationCount(0);
-      return;
-    }
-    let active = true;
-    async function checkGifts() {
-      try {
-        const response = await authorizedFetch("/api/donations?summary=1");
-        if (!response.ok) return;
-        const result = await response.json();
-        if (active) setDonationCount(result.pending || 0);
-      } catch { /* The ledger reports connection errors when opened. */ }
-    }
-    checkGifts();
-    const timer = setInterval(checkGifts, 300000);
-    return () => {active = false; clearInterval(timer);};
-  }, [canManageUsers, activeTab]);
 
   const dashboardShell = useRef(null);
   useEffect(() => {
@@ -827,7 +808,6 @@ function Admin({managerView = false}) {
                   aria-current={activeTab === section ? "page" : undefined}
                   onClick={() => {setActiveTab(section); setMenuOpen(false);}}>
                   <Icon aria-hidden="true" /> <span>{label}</span>
-                  {section === "donations" && donationCount > 0 && <span className="badge bg-warning text-dark" title="Gifts awaiting review">{donationCount}</span>}
                 </button>
               ))}
               {phoneLayout && <button type="button" className="dashboard-menu-item" onClick={() => navigate("/")}>

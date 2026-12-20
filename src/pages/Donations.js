@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from "react";
 import {Alert, Button, Form, Modal} from "react-bootstrap";
-import {FaBell, FaDownload, FaPlus, FaSync} from "react-icons/fa";
+import {FaDownload, FaPlus, FaSync} from "react-icons/fa";
 import Papa from "papaparse";
 import {authorizedFetch} from "../utils/apiClient";
 import {columns, sheetColumns, importRows} from "../utils/donationCsv";
@@ -170,8 +170,6 @@ export default function Donations() {
   const [excluded, setExcluded] = useState(0);
   const [summaryYear, setSummaryYear] = useState("");
   const [letterSelection, setLetterSelection] = useState(new Set());
-  const [draftsOnly, setDraftsOnly] = useState(false);
-  const [alerts, setAlerts] = useState(() => localStorage.getItem("gift-alerts") !== "off");
 
   useEffect(() => {
     let active = true;
@@ -198,8 +196,6 @@ export default function Donations() {
   }, []);
 
   const gifts = data?.gifts || [];
-  const review = gifts.filter(g => g.status === "Review").length;
-  const drafts = gifts.filter(waiting).length;
   const visible = gifts.filter(g =>
     (!year || g.date.startsWith(year)) && (!method || g.method === method) &&
     (!filter || (filter === "Letters" ? waiting(g) : filter === g.status || filter === g.mail)) &&
@@ -256,13 +252,6 @@ export default function Donations() {
     }
   }
 
-  function queue(value) {
-    setMethod("");
-    setYear("");
-    setQuery("");
-    setFilter(value);
-  }
-
   const official = form.cents >= 25000;
   const letterReady = canPrintLetter(form);
   const tableLetters = visible.filter(hasLetter);
@@ -290,8 +279,8 @@ export default function Donations() {
       <h2>Donations</h2>
       <div className="gift-tools">
         <Button variant="light" aria-label="Refresh ledger" disabled={busy} onClick={() => run()}><FaSync /></Button>
-        <Button disabled={!data} variant="outline-primary" onClick={() => {setDraftsOnly(false); open("Batch export letters");}}><FaDownload aria-hidden="true" /> Export letters</Button>
-        <Button disabled={!data} variant="outline-primary" onClick={() => open("Imports & alerts")}>Imports &amp; alerts</Button>
+        <Button disabled={!data} variant="outline-primary" onClick={() => open("Batch export letters")}><FaDownload aria-hidden="true" /> Export letters</Button>
+        <Button disabled={!data} variant="outline-primary" onClick={() => open("Imports")}>Imports</Button>
         <Button disabled={!data} onClick={() => open("Record donation")}><FaPlus /> Record donation</Button>
       </div>
     </header>
@@ -299,10 +288,6 @@ export default function Donations() {
     {notice && <Alert variant="success" role="status">{notice}</Alert>}
     {!data && !error && <p role="status">Loading donations…</p>}
     {data && <>
-      {alerts && (review + drafts > 0) && <div className="gift-alert" role="status"><FaBell />
-        <button onClick={() => queue("Review")}>{review} deposits to verify</button>
-        <button disabled={!drafts} onClick={() => {setDraftsOnly(true); open("Batch export letters");}}>{drafts} thank-you drafts</button>
-      </div>}
       <div className="gift-summary">
         <div className="gift-summary-total">
           <Form.Label htmlFor="gift-summary-year">Totals by year</Form.Label>
@@ -370,7 +355,7 @@ export default function Donations() {
       <Modal.Header closeButton={!busy}><Modal.Title id="donations-dialog-title">{dialog}</Modal.Title></Modal.Header>
       <Modal.Body>
         {warning}
-        {dialog === "Batch export letters" && <BatchLetters gifts={draftsOnly ? gifts.filter(waiting) : gifts} initialYear={draftsOnly ? "" : summaryYear} initialSelection={draftsOnly ? [] : letterSelection} />}
+        {dialog === "Batch export letters" && <BatchLetters gifts={gifts} initialYear={summaryYear} initialSelection={letterSelection} />}
         {editing && <Form id="gift-form" onSubmit={e => {e.preventDefault(); run({...form, action: form.id ? "save" : "add"});}}>
           <div className="gift-fields">
             {field("amount", "Amount (USD)", "number", {required: true, step: ".01", min: ".01"})}
@@ -431,9 +416,7 @@ export default function Donations() {
           {official && !letterReady && <p className="mt-3">To issue this acknowledgment, save the donor name and goods or services statement on a received gift.</p>}
           <Button className="d-block mt-3" variant="link" onClick={() => setDialog("Donation details")}>Back to edit</Button>
         </>}
-        {dialog === "Imports & alerts" && data && <>
-          <Form.Check type="switch" id="gift-alerts" label="Show review and letter reminders on this device" checked={alerts}
-            onChange={e => {setAlerts(e.target.checked); localStorage.setItem("gift-alerts", e.target.checked ? "on" : "off");}} />
+        {dialog === "Imports" && data && <>
           <h5 className="mt-4">Automatic imports</h5>
           <p>Connected accounts check the last 30 days when you open Donations. Verify deposits before counting them as gifts.</p>
           {Object.entries(data.feeds).map(([source, ready]) => <div className="d-flex justify-content-between mb-2" key={source}>
@@ -477,7 +460,7 @@ export default function Donations() {
           }}>Mark as mailed</Button>
           {letterReady && waiting(form) && form.email && data.emailReady && <Button disabled={busy} onClick={() => run({action:"approve", id:form.id, version:form.version, approved:true})}>Approve &amp; send</Button>}
         </>}
-        {dialog === "Imports & alerts" && <Button disabled={busy || !batch.length} onClick={() => run({action:"import", rows:batch})}>Import for review</Button>}
+        {dialog === "Imports" && <Button disabled={busy || !batch.length} onClick={() => run({action:"import", rows:batch})}>Import for review</Button>}
       </Modal.Footer>}
     </Modal>
   </section>;

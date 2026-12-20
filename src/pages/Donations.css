@@ -1,8 +1,6 @@
 .gifts {color: #183551; font-variant-numeric: tabular-nums}
-.gift-tools, .gift-alert {display: flex; align-items: center; gap: .6rem; flex-wrap: wrap}
+.gift-tools {display: flex; align-items: center; gap: .6rem; flex-wrap: wrap}
 .gift-tools .btn {min-height: 42px; white-space: nowrap}
-.gift-alert {background: #fff5da; color: #694710; padding: .65rem 1rem; border-radius: .5rem; margin-bottom: 1rem}
-.gift-alert button {background: transparent; border: 0; color: inherit; text-decoration: underline; text-underline-offset: 3px}
 .gift-summary {display: flex; align-items: center; flex-wrap: wrap; gap: 1.5rem; background: #153752; color: white; border-radius: .8rem; padding: 1.5rem clamp(1rem, 4vw, 2rem); margin-bottom: 1.25rem}
 .gift-summary strong {display: block; font-size: clamp(1.8rem, 3vw, 2.6rem); letter-spacing: -.04em; overflow-wrap: anywhere}
 .gift-summary small, .gift-summary span {color: #d6e7f3}
