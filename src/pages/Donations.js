@@ -122,6 +122,8 @@ export default function Donations() {
     setFilter(value);
   }
 
+  const official = form.cents >= 25000;
+  const letterReady = form.status === "Received" && (!official || (form.name?.trim() && form.goodsStatement?.trim()));
   const locked = ["Sent", "Mailed", "Sending", "Unconfirmed"].includes(form.mail);
   const field = (key, title, type = "text", extra = {}) =>
     <Form.Group controlId={"gift-" + key} key={key}>
@@ -222,7 +224,14 @@ export default function Donations() {
           {history.length > 0 && <p className="mt-3">Giving history for this email · {history.length} gifts · {format(history.reduce((s,g) => s + g.cents, 0))}</p>}
           {form.id ? <div className="mt-3">
             <p>{form.source} · {form.mail}{form.submittedAt && " · " + new Date(form.submittedAt).toLocaleString()}</p>
-            {field("draft", "Thank-you letter", "text", {as: "textarea", rows: 8, maxLength: 6000})}
+            {official && <div className="mb-3">
+              {field("goodsStatement", "Goods or services statement for the official acknowledgment", "text",
+                {as: "textarea", rows: 2, maxLength: 1000, placeholder: "State whether goods or services were provided. If so, describe them and give a good-faith estimate of their value."})}
+              {!locked && <Button className="mt-2" size="sm" variant="outline-secondary" onClick={() => setForm({
+                ...form, goodsStatement: "No goods or services were provided in exchange for this contribution.",
+              })}>Confirm no goods or services</Button>}
+            </div>}
+            {field("draft", official ? "Acknowledgment message" : "Thank-you letter", "text", {as: "textarea", rows: 8, maxLength: 6000})}
             {!data.emailReady && <p>Email setup required. Configure Resend to enable approvals.</p>}
             {!locked && <Form.Text>Save your edits before approval. Clear the draft to regenerate it from the gift details.</Form.Text>}
           </div> : <p className="mt-3">Saving creates a thank-you draft for your review.</p>}
@@ -234,7 +243,7 @@ export default function Donations() {
               <div><strong>Backcountry Bayit</strong><div>PO Box 4531, Frisco, CO 80443</div>
                 <div>info@bcbayit.org · backcountrybayit.com</div><div>EIN 93-4269107</div></div>
             </header>
-            <h2>Thank you for your gift</h2>
+            <h2>{official ? "Charitable contribution acknowledgment" : "Thank you for your gift"}</h2>
             <dl className="gift-letter-details">
               <dt>Donor</dt><dd>{form.name || form.email || "Anonymous donor"}{form.name && form.email && <><br />{form.email}</>}</dd>
               <dt>Gift date</dt><dd>{form.date}</dd>
@@ -243,7 +252,9 @@ export default function Donations() {
               {form.campaign && <><dt>Campaign</dt><dd>{form.campaign}</dd></>}
             </dl>
             <p className="gift-letter-message">{form.draft}</p>
+            {official && <p className="gift-letter-message">{form.goodsStatement}</p>}
           </article>
+          {official && !letterReady && <p className="mt-3">To issue this acknowledgment, save the donor name and goods or services statement on a received gift.</p>}
           <Button className="d-block mt-3" variant="link" onClick={() => setDialog("Donation details")}>Back to edit</Button>
         </>}
         {dialog === "Imports & alerts" && data && <>
@@ -283,13 +294,13 @@ export default function Donations() {
           <Button disabled={busy || ["Sending","Unconfirmed"].includes(form.mail)} type="submit" form="gift-form">Save donation</Button>
         </>}
         {dialog === "Approve thank-you" && <>
-          <Button variant="light" onClick={() => window.print()}>Save as PDF / Print</Button>
-          <Button variant="outline-primary" disabled={busy || !waiting(form)} onClick={() => {
+          <Button variant="light" disabled={!letterReady} onClick={() => window.print()}>Save as PDF / Print</Button>
+          <Button variant="outline-primary" disabled={busy || !letterReady || !waiting(form)} onClick={() => {
             if (window.confirm("Confirm you mailed this letter separately? This closes the draft.")) {
               run({action:"mailed", id:form.id, version:form.version, approved:true});
             }
           }}>Mark as mailed</Button>
-          {waiting(form) && form.email && data.emailReady && <Button disabled={busy} onClick={() => run({action:"approve", id:form.id, version:form.version, approved:true})}>Approve &amp; send</Button>}
+          {letterReady && waiting(form) && form.email && data.emailReady && <Button disabled={busy} onClick={() => run({action:"approve", id:form.id, version:form.version, approved:true})}>Approve &amp; send</Button>}
         </>}
         {dialog === "Imports & alerts" && <Button disabled={busy || !batch.length} onClick={() => run({action:"import", rows:batch})}>Import for review</Button>}
       </Modal.Footer>
