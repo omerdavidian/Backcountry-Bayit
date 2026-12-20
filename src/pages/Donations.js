@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from "react";
 import {Alert, Button, Form, Modal} from "react-bootstrap";
-import {FaBell, FaChevronRight, FaDownload, FaPlus, FaSync} from "react-icons/fa";
+import {FaBell, FaDownload, FaPlus, FaSync} from "react-icons/fa";
 import Papa from "papaparse";
 import {authorizedFetch} from "../utils/apiClient";
 import {columns, sheetColumns, importRows} from "../utils/donationCsv";
@@ -10,8 +10,6 @@ const format = cents => (cents / 100).toLocaleString("en-US", {style: "currency"
 const today = () => new Date().toLocaleDateString("en-CA", {timeZone: "America/Denver"});
 const statuses = ["Review", "Received", "Refunded", "Voided"];
 const waiting = gift => gift.status === "Received" && gift.mail === "Draft";
-const label = gift => waiting(gift) ? (gift.email ? "Review letter" : "Needs email") :
-  gift.status === "Received" ? gift.mail : gift.status;
 
 async function request(body) {
   const response = await authorizedFetch("/api/donations", body ? {
@@ -46,7 +44,7 @@ export default function Donations() {
   const [form, setForm] = useState({});
   const [batch, setBatch] = useState([]);
   const [excluded, setExcluded] = useState(0);
-  const [sheetView, setSheetView] = useState(true);
+  const [summaryYear, setSummaryYear] = useState("");
   const [alerts, setAlerts] = useState(() => localStorage.getItem("gift-alerts") !== "off");
 
   useEffect(() => {
@@ -80,7 +78,8 @@ export default function Donations() {
     (!year || g.date.startsWith(year)) && (!method || g.method === method) &&
     (!filter || (filter === "Letters" ? waiting(g) : filter === g.status || filter === g.mail)) &&
     [g.name, g.email, g.campaign, g.reference, g.source, g.sheet?.organization, g.sheet?.submittedBy, g.address].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
-  const received = visible.filter(g => g.status === "Received");
+  const years = [...new Set(gifts.map(g => g.date.slice(0, 4)))].sort().reverse();
+  const received = gifts.filter(g => g.status === "Received" && (!summaryYear || g.date.startsWith(summaryYear)));
   const total = received.reduce((sum, g) => sum + g.cents, 0);
   const anchor = original || {};
   const normalize = name => (name || "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -163,19 +162,25 @@ export default function Donations() {
         <button onClick={() => queue("Letters")}>{drafts} thank-you drafts</button>
       </div>}
       <div className="gift-summary">
-        <div><small>Received · current selection</small><strong>{format(total)}</strong><span>{received.length} gifts</span></div>
+        <div className="gift-summary-total">
+          <Form.Label htmlFor="gift-summary-year">Totals by year</Form.Label>
+          <Form.Select id="gift-summary-year" value={summaryYear} onChange={e => setSummaryYear(e.target.value)}>
+            <option value="">All years</option>{years.map(y => <option key={y}>{y}</option>)}
+          </Form.Select>
+          <div aria-live="polite"><strong>{format(total)}</strong><span>{received.length} received {received.length === 1 ? "gift" : "gifts"}</span></div>
+        </div>
         <div className="gift-breakdown">{data.methods.map(item => {
           const amount = received.filter(g => g.method === item).reduce((sum, g) => sum + g.cents, 0);
-          return amount > 0 && <button key={item} onClick={() => setMethod(item)}>
+          return amount > 0 && <div className="gift-breakdown-row" key={item}>
             <span>{item}</span><i><b style={{width: (100 * amount / total) + "%"}} /></i>{format(amount)}
-          </button>;
+          </div>;
         })}</div>
       </div>
       <div className="gift-ledger">
         <div className="gift-tools">
           <Form.Control type="search" placeholder="Search donor name, email, address or reference" aria-label="Search donors and donations" value={query} onChange={e => setQuery(e.target.value)} />
-          <Form.Select aria-label="Year" value={year} onChange={e => setYear(e.target.value)}><option value="">All years</option>
-            {[...new Set(gifts.map(g => g.date.slice(0,4)))].map(y => <option key={y}>{y}</option>)}</Form.Select>
+          <Form.Select aria-label="Filter gifts by year" value={year} onChange={e => setYear(e.target.value)}><option value="">All years</option>
+            {years.map(y => <option key={y}>{y}</option>)}</Form.Select>
           <Form.Select aria-label="Payment method" value={method} onChange={e => setMethod(e.target.value)}><option value="">All methods</option>
             {data.methods.map(m => <option key={m}>{m}</option>)}</Form.Select>
           <Form.Select aria-label="Filter status" value={filter} onChange={e => setFilter(e.target.value)}><option value="">All statuses</option>
@@ -187,22 +192,20 @@ export default function Donations() {
           })))}><FaDownload /> CSV</Button>
         </div>
         {!visible.length && <p className="p-4 text-center">{gifts.length ? "No matching donations." : "Record your first gift or import a CSV to begin."}</p>}
-        {gifts.some(g => g.sheet) && <Form.Check className="mx-3 mb-3" id="sheet-columns" type="switch"
-          label="Show Google Sheet columns" checked={sheetView} onChange={e => setSheetView(e.target.checked)} />}
-        {sheetView && gifts.some(g => g.sheet) && visible.length > 0 && <div className="table-responsive" tabIndex={0} aria-label="Donation sheet columns">
-          <table className="table"><thead><tr>{["Date", "Amount", ...Object.values(sheetColumns), "Ledger status", "Details"].map(title =>
-            <th key={title} scope="col">{title}</th>)}</tr></thead>
-            <tbody>{visible.map(g => <tr key={g.id}><td>{g.date}</td><td>{format(g.cents)}</td>
-              {Object.keys(sheetColumns).map(key => <td key={key}>{key === "payment" ? g.method : g.sheet?.[key] || "—"}</td>)}
-              <td>{g.status}</td><td><Button size="sm" variant="outline-primary" onClick={() => open("Donation details", g)}>View</Button></td>
+        {visible.length > 0 && <div className="table-responsive">
+          <table className="table gift-table" aria-label="Donations">
+            <thead><tr>
+              <th scope="col">Date</th><th scope="col">Donor</th><th scope="col">Amount</th>
+              <th scope="col">Payment method</th><th scope="col"><span className="visually-hidden">Details</span></th>
+            </tr></thead>
+            <tbody>{visible.map(g => <tr key={g.id}>
+              <td><time dateTime={g.date}>{g.date}</time></td>
+              <th scope="row">{g.name || g.email || "Unnamed donor"}</th>
+              <td>{format(g.cents)}</td><td>{g.method}</td>
+              <td><Button size="sm" variant="outline-primary" onClick={() => open("Donation details", g)}>View</Button></td>
             </tr>)}</tbody>
           </table>
         </div>}
-        {(!sheetView || !gifts.some(g => g.sheet)) && visible.map(g => <button className="gift-entry" key={g.id} onClick={() => open("Donation details", g)}>
-          <span><strong>{g.name || g.email || "Unnamed donor"}</strong><small>{g.campaign || g.source}</small></span>
-          <span>{g.method}<small>{g.date}</small></span>
-          <strong>{format(g.cents)}</strong><span className="gift-state" data-state={label(g)}>{label(g)}</span><FaChevronRight />
-        </button>)}
       </div>
     </>}
     <Modal className={dialog === "Approve thank-you" ? "gift-letter" : ""} show={Boolean(dialog) && !closing} centered scrollable size="lg" onHide={() => {if (!busy) {setError(""); setClosing(true);}}}

@@ -7,28 +7,27 @@
 .gift-summary strong {display: block; font-size: clamp(1.8rem, 3vw, 2.6rem); letter-spacing: -.04em; overflow-wrap: anywhere}
 .gift-summary small, .gift-summary span {color: #d6e7f3}
 .gift-breakdown {flex: 1 1 17rem; max-width: 32rem; margin-left: auto}
-.gift-breakdown button {display: grid; width: 100%; gap: .75rem; grid-template-columns: 4rem 1fr auto; align-items: center; text-align: left; background: transparent; border: 0; color: white; font-size: .9rem; min-height: 36px}
-.gift-breakdown button:hover span {text-decoration: underline}
+.gift-breakdown-row {display: grid; width: 100%; gap: .75rem; grid-template-columns: 4rem 1fr auto; align-items: center; text-align: left; background: transparent; border: 0; color: white; font-size: .9rem; min-height: 36px}
 .gift-breakdown i, .gift-breakdown b {display: block; background: #345972; height: 6px; border-radius: 3px}
 .gift-breakdown b {background: #f8ca61}
 .gift-ledger {background: white; border: 1px solid #dce5ee; border-radius: .75rem}
 .gift-ledger .gift-tools {padding: 1rem}
 .gift-ledger input {flex: 2 1 15rem}
 .gift-ledger select {width: auto; flex: 1 1 8rem}
-.gift-entry {display: grid; width: 100%; grid-template-columns: minmax(0, 2fr) 1fr auto 9rem 1rem; align-items: center; gap: .75rem; border: 0; background: transparent; border-top: 1px solid #e3ebf1; color: inherit; padding: 1rem; text-align: left; overflow-wrap: anywhere}
-.gift-entry:hover {background: #f4f8fc}
-.gift-entry small {display: block; color: #536980}
-.gift-state {justify-self: center; padding: .25rem .6rem; border-radius: .4rem; background: #edf3f8; color: #204c74; font-size: .85rem}
-.gift-state[data-state="Sent"] {background: #e2f4ec; color: #175b40}
-.gift-state:is([data-state="Review"],[data-state="Needs email"],[data-state="Unconfirmed"]) {background: #fff1ce; color: #714813}
+.gift-summary-total .form-label {display: block; margin-bottom: .35rem}
+.gift-summary-total .form-select {width: 10rem; margin-bottom: .65rem}
+.admin-page .gift-table :is(th, td) {padding: .75rem 1rem}
+.admin-page .gift-table tbody th {background: transparent; font-size: inherit; color: inherit; white-space: normal; overflow-wrap: anywhere}
+.gift-table :is(th, td):nth-child(3) {text-align: right}
+.gift-table td:first-child, .gift-table td:nth-child(3) {white-space: nowrap}
+.gift-table td:last-child {text-align: right}
+.gift-table tbody tr:hover {background: #f4f8fc}
 .gift-fields {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem}
 @media(max-width: 760px) {
   .gift-fields {grid-template-columns: 1fr}
-  .gift-entry {grid-template-columns: 1fr auto; gap: .35rem}
-  .gift-entry > strong {grid-area: 1 / 2; justify-self: end}
-  .gift-entry small {display: inline; margin-left: .4rem}
-  .gift-entry > span:first-child small, .gift-entry svg {display: none}
-  .gift-state {justify-self: end}
+  .admin-page .gift-table :is(th, td) {padding: .65rem .45rem; font-size: .8rem}
+  .admin-page .gift-table thead th:nth-child(4) {white-space: normal}
+  .gift-table .btn {min-height: 38px}
   .gift-summary {gap: .5rem}
   .gift-tools .btn {flex: 1; font-size: .9rem}
 }
