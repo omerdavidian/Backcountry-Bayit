@@ -2,7 +2,7 @@ import React, {useState} from "react";
 import {Modal, Button, Form, Alert, Spinner} from "react-bootstrap";
 import {authorizedFetch} from "../utils/apiClient";
 
-const EmailRSVPsModal = ({show, onHide, event, recipients, onSuccess}) => {
+const EmailRSVPsModal = ({show, onHide, onExited, event, recipients, onSuccess}) => {
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
@@ -60,9 +60,6 @@ const EmailRSVPsModal = ({show, onHide, event, recipients, onSuccess}) => {
       setTimeout(() => {
         onSuccess();
         onHide();
-        setSubject("");
-        setMessage("");
-        setStatus({show: false, message: "", type: ""});
       }, 2000);
     } catch (error) {
       console.error("Error sending emails:", error);
@@ -77,11 +74,17 @@ const EmailRSVPsModal = ({show, onHide, event, recipients, onSuccess}) => {
   };
 
   return (
-    <Modal show={show} onHide={onHide} size="lg" backdrop="static">
+    <Modal show={show} onHide={onHide} onExited={() => {
+      setSubject("");
+      setMessage("");
+      setStatus({show: false, message: "", type: ""});
+      onExited?.();
+    }} size="lg" backdrop="static">
       <Modal.Header closeButton>
         <Modal.Title>Send Email to Guests</Modal.Title>
       </Modal.Header>
       <Modal.Body>
+        <p>Send updates about this event only. Use the newsletter for promotions and other events.</p>
         {status.show && (
           <Alert variant={status.type} onClose={() => setStatus({...status, show: false})} dismissible>
             {status.message}

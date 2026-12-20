@@ -59,7 +59,7 @@ function passwordResetEmail(url) {
   };
 }
 
-function rsvpEmail({name, event, status, guests, dietary}) {
+function rsvpEmail({name, event, status, guests}) {
   const messages = {
     approved: ["RSVP confirmed", "Your spot is confirmed. We look forward to seeing you!"],
     pending: ["RSVP received", "We received your RSVP and will review it before confirming your spot."],
@@ -71,7 +71,7 @@ function rsvpEmail({name, event, status, guests, dietary}) {
     ...emailLayout({
       category: "Community events", heading, paragraphs: [`Shalom ${name},`, message],
       details: [["Event", event.title], ["Date", event.date], ["Time", event.time], ["Location", event.location],
-        ["Guests", guests], ["Dietary notes", dietary]],
+        ["Guests", guests]],
       action: {label: "View community events", url: `${SITE}/events`},
       note: "Need to make a change? Reply to this email and we’ll help.",
     }),

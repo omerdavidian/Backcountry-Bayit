@@ -37,6 +37,20 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({error: "Subject and message are required"});
   }
 
+  if (typeof eventId !== "string" || !eventId) return res.status(400).json({error: "Choose an event."});
+  const registrations = await db.collection("rsvps").where("eventId", "==", eventId).get();
+  const eligible = new Set();
+  for (const row of registrations.docs) {
+    const party = row.data();
+    if (party.status === "rejected") continue;
+    for (const person of [party, ...(party.attendees || [])]) {
+      if (typeof person.email === "string") eligible.add(person.email.trim().toLowerCase());
+    }
+  }
+  if (recipients.some(person => typeof person?.email !== "string" || !eligible.has(person.email.trim().toLowerCase()))) {
+    return res.status(400).json({error: "Refresh the event guest list before sending."});
+  }
+
   const resendApiKey = process.env.RESEND_API_KEY;
   if (!resendApiKey) {
     return res.status(500).json({error: "Server configuration error: Missing email API key"});
@@ -54,7 +68,6 @@ module.exports = async function handler(req, res) {
   // This is a temporary workaround and should be replaced with a proper queue system later.
   
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const sendResults = [];
 
   for (const [index, recipient] of recipients.entries()) {
     try {
@@ -63,7 +76,7 @@ module.exports = async function handler(req, res) {
       // Simple personalization
       const personalizedMessage = message.replace(/\[Name\]/g, name || "Guest");
 
-      const {data, error} = await resend.emails.send({
+      const {error} = await resend.emails.send({
         from: "Backcountry Bayit <noreply@bcbayit.org>",
         to: email,
         subject,
@@ -71,19 +84,16 @@ module.exports = async function handler(req, res) {
       });
 
       if (error) {
-        console.error(`Failed to send to ${email}:`, error);
+        console.error("Event mail failed", error.name);
         results.failed++;
         results.errors.push({email, error});
-        sendResults.push({email, status: "failed", error});
       } else {
         results.success++;
-        sendResults.push({email, status: "sent", id: data.id});
       }
     } catch (err) {
-      console.error(`Exception sending to ${recipient.email}:`, err);
+      console.error("Event mail error", err.name);
       results.failed++;
       results.errors.push({email: recipient.email, error: err.message});
-      sendResults.push({email: recipient.email, status: "error", error: err.message});
     }
 
     // Throttle: Wait 1 second before next email (unless it's the last one)
@@ -98,12 +108,10 @@ module.exports = async function handler(req, res) {
       eventId,
       eventTitle,
       subject,
-      message, // Log original message
       sentAt: admin.firestore.FieldValue.serverTimestamp(),
       recipientCount: recipients.length,
       successCount: results.success,
       failureCount: results.failed,
-      details: sendResults, // Store detailed status for each recipient
     });
   } catch (logError) {
     console.error("Failed to log email batch to Firestore:", logError);

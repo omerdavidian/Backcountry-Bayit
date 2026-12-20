@@ -55,7 +55,15 @@ async function unsubscribe(req, res) {
   if (req.method !== "POST") throw fail(405, "Method not allowed");
   const contacts = initAdmin().firestore().collection("crmContacts");
   const match = await contacts.where("unsubscribeToken", "==", token).limit(1).get();
-  if (!match.empty) await match.docs[0].ref.update({status: "unsubscribed", consentUpdatedAt: new Date().toISOString()});
+  if (!match.empty) {
+    const ref = match.docs[0].ref;
+    const db = ref.firestore;
+    const batch = db.batch();
+    batch.update(ref, {status: "unsubscribed", consentUpdatedAt: new Date().toISOString(),
+      consentReason: "Unsubscribe link", consentUpdatedBy: "recipient"});
+    batch.delete(db.collection("crmNewsletterRequests").doc(ref.id));
+    await batch.commit();
+  }
   return res.status(200).send("You have unsubscribed from Backcountry Bayit community emails.");
 }
 
@@ -93,6 +101,7 @@ async function sendCampaign(db, contacts, campaigns, body, uid) {
       ...emailLayout({
         category: "Community email", heading: subject, paragraphs: [personalized],
         action: {label: "Unsubscribe from community emails", url},
+        note: "Backcountry Bayit · PO Box 4531, Frisco, CO 80443 · info@bcbayit.org",
       }),
     };
   });
@@ -138,7 +147,16 @@ module.exports = async function handler(req, res) {
     if (body.action === "consent" && typeof body.id === "string" && idPattern.test(body.id) && statuses.includes(body.status)) {
       const reason = clean(body.reason, 500);
       if (!reason) throw fail(400, "Record where the consent change came from.");
-      await contacts.doc(body.id).update({status: body.status, consentReason: reason, consentUpdatedAt: new Date().toISOString(), consentUpdatedBy: decoded.uid});
+      await db.runTransaction(async tx => {
+        const ref = contacts.doc(body.id);
+        const current = await tx.get(ref);
+        if (!current.exists) throw fail(404, "Contact not found.");
+        if (current.get("status") === "unsubscribed" && body.status !== "unsubscribed") {
+          throw fail(409, "This person must confirm a fresh newsletter signup.");
+        }
+        tx.update(ref, {status: body.status, consentReason: reason, consentUpdatedAt: new Date().toISOString(), consentUpdatedBy: decoded.uid});
+        tx.delete(db.collection("crmNewsletterRequests").doc(body.id));
+      });
       return res.json({saved: true});
     }
     throw fail(400, "Invalid CRM action");

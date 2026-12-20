@@ -21,15 +21,15 @@ async function requestSignup(req, res, db) {
   const id = digest(email);
   const contact = db.collection("crmContacts").doc(id);
   const pending = db.collection("crmNewsletterRequests").doc(id);
-  const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim();
+  const ip = String(req.headers["x-vercel-forwarded-for"] || req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown").split(",")[0].trim();
   const throttle = db.collection("crmNewsletterLimits").doc(digest(ip));
   const shouldSend = await db.runTransaction(async tx => {
     const [person, request, rate] = await tx.getAll(contact, pending, throttle);
     if (person.get("status") === "subscribed" || request.get("requestedAt") > now - interval) return false;
     const count = rate.get("windowStart") > now - interval ? rate.get("count") : 0;
     if (count >= 8) throw error(429, "Too many requests. Please try again in 15 minutes.");
-    tx.set(throttle, {count: count + 1, windowStart: count ? rate.get("windowStart") : now});
-    tx.set(pending, {tokenHash, email, requestedAt: now, expiresAt: now + expiresIn});
+    tx.set(throttle, {count: count + 1, windowStart: count ? rate.get("windowStart") : now, purgeAt: new Date(now + expiresIn)});
+    tx.set(pending, {tokenHash, email, requestedAt: now, expiresAt: now + expiresIn, purgeAt: new Date(now + expiresIn)});
     return true;
   });
   if (!shouldSend) return res.status(202).json(pendingResponse);
@@ -67,7 +67,7 @@ async function confirmSignup(req, res, db) {
   if (typeof token !== "string" || !tokenFormat.test(token)) throw error(400, "Invalid confirmation link.");
   if (req.method === "GET") {
     return confirmationPage(res, 200, "Confirm your newsletter signup",
-      '<p>Receive community news and event updates from Backcountry Bayit.</p><form method="post"><button>Confirm subscription</button></form>');
+      '<p>Receive community news and event updates from Backcountry Bayit. Unsubscribe at any time. <a href="/privacy">Privacy policy</a></p><form method="post"><button>Confirm subscription</button></form>');
   }
   if (req.method !== "POST") throw error(405, "Method not allowed");
   const tokenHash = digest(token);
@@ -84,7 +84,7 @@ async function confirmSignup(req, res, db) {
     const since = contact.get("since");
     tx.set(ref, {
       email, status: "subscribed", consentReason: "Confirmed website newsletter signup",
-      consentUpdatedAt: timestamp, consentUpdatedBy: "newsletter",
+      consentUpdatedAt: timestamp, consentUpdatedBy: "newsletter", consentVersion: "newsletter-v1", consentRequestedAt: request.get("requestedAt"),
       relationship: join(contact.get("relationship")), sources: join(contact.get("sources")),
       ...(!since || since.startsWith("Date unavailable") ? {since: `${timestamp.slice(0, 10)} · Website newsletter signup`} : {}),
       ...(!contact.get("unsubscribeToken") ? {unsubscribeToken: randomBytes(32).toString("hex")} : {}),

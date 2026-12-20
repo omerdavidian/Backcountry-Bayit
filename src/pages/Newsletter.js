@@ -31,7 +31,7 @@ export default function Newsletter() {
     <div className="mx-auto p-4 p-md-5 rounded-4 border bg-light" style={{maxWidth: "42rem"}}>
       <h1>Backcountry Bayit newsletter</h1>
       <p className="lead">Get community news, Shabbat dinners, and upcoming events from the Bayit in Frisco.</p>
-      <p>Use the email address you registered with if you’ve joined us before.</p>
+      <p>Enter your own email. The confirmation link expires after 24 hours. Signing up is separate from event registration. <a href="/privacy">Privacy &amp; cookies</a> · <a href="/terms">Terms of use</a></p>
       {notice && <Alert variant={notice.variant}>{notice.message}</Alert>}
       <Form onSubmit={subscribe}>
         <Form.Group controlId="newsletter-email" className="mb-3">

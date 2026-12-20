@@ -40,6 +40,10 @@ function Footer() {
               <li className="mb-2">
                 <Link to="/newsletter">Newsletter signup</Link>
               </li>
+              <li className="mb-2"><Link to="/privacy">Privacy &amp; cookies</Link></li>
+              <li className="mb-2">
+                <Link to="/terms">Terms of use</Link>
+              </li>
             </ul>
           </Col>
           <Col md={4}>

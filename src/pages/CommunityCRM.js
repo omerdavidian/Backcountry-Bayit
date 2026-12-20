@@ -46,6 +46,12 @@ export default function CommunityCRM() {
   const [view, setView] = useState("contacts");
   const [selected, setSelected] = useState(new Set());
   const [dialog, setDialog] = useState(null);
+  const [closing, setClosing] = useState(false);
+  const closeDialog = () => setClosing(true);
+  const modalProps = {
+    show: !closing, onHide: closeDialog,
+    onExited: () => { setDialog(null); setClosing(false); },
+  };
   const [draft, setDraft] = useState({subject: "", message: ""});
   const [review, setReview] = useState(false);
   const [consent, setConsent] = useState({status: "", reason: ""});
@@ -103,7 +109,7 @@ export default function CommunityCRM() {
 
   function send() {
     const payload = {action: "send", ids: recipients.map(person => person.id), ...draft, requestId: dialog.requestId};
-    setDialog(null);
+    closeDialog();
     perform("Submitting campaign", async () => {
       try {
         const result = await request(payload);
@@ -212,11 +218,11 @@ export default function CommunityCRM() {
       {!data.campaigns.length && <p className="crm-empty">No campaigns yet.</p>}
     </>}
 
-    {dialog?.type === "consent" && <Modal show onHide={() => setDialog(null)} centered>
+    {dialog?.type === "consent" && <Modal {...modalProps} centered>
       <Form onSubmit={e => {
         e.preventDefault();
         const id = dialog.person.id;
-        setDialog(null);
+        closeDialog();
         perform("Saving consent", async () => {
           await request({action: "consent", id, ...consent});
           toggle([id], false);
@@ -228,18 +234,20 @@ export default function CommunityCRM() {
         <Modal.Body><p>{dialog.person.email}</p>
           {dialog.person.consentReason && <p>Last recorded source: {dialog.person.consentReason}</p>}
           <Form.Group className="mb-3"><Form.Label htmlFor="crm-status">Status</Form.Label>
-            <Form.Select id="crm-status" value={consent.status} onChange={e => setConsent({...consent, status: e.target.value})}>
+            <Form.Select disabled={dialog.person.status === "unsubscribed"} id="crm-status" value={consent.status} onChange={e => setConsent({...consent, status: e.target.value})}>
               {Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </Form.Select>
           </Form.Group>
           <Form.Group><Form.Label htmlFor="crm-reason">Where was consent recorded?</Form.Label>
             <Form.Control id="crm-reason" required maxLength={500} value={consent.reason} onChange={e => setConsent({...consent, reason: e.target.value})} />
-            <Form.Text>Choose Subscribed only when the contact opted in to community emails.</Form.Text>
+            <Form.Text>{dialog.person.status === "unsubscribed"
+              ? "Only this person can rejoin by confirming a new newsletter signup."
+              : "Record the date and source of a direct opt-in. An RSVP is not newsletter permission."}</Form.Text>
           </Form.Group>
         </Modal.Body><Modal.Footer><Button type="submit" disabled={!consent.reason.trim() || Boolean(busy)}>Save consent</Button></Modal.Footer>
       </Form>
     </Modal>}
-    {dialog?.type === "compose" && <Modal show size="lg" onHide={() => setDialog(null)} centered scrollable>
+    {dialog?.type === "compose" && <Modal {...modalProps} size="lg" centered scrollable>
       <Modal.Header closeButton><Modal.Title>{review ? "Review email" : "Compose community email"}</Modal.Title></Modal.Header>
       <Modal.Body>
         <p>{recipients.length} subscribed recipients</p>

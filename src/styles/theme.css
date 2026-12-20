@@ -1022,3 +1022,15 @@ body {
 }
 .public-event-archive {max-height:min(55vh,24rem); overflow:auto; overscroll-behavior:contain}
 @media (min-width:641px) {.public-event-archive td {height:2.75rem}}
+
+/* Reverse Bootstrap's 300ms ease-out slide and its first 150ms fade.
+   Keep the backdrop and scroll lock through the full return trip. */
+@media (prefers-reduced-motion: no-preference) {
+  .modal.fade:not(.show) .modal-dialog {
+    transition-timing-function: ease-in;
+  }
+  .modal.fade:not(.show),
+  .modal-backdrop.fade:not(.show) {
+    transition-delay: 150ms;
+  }
+}

@@ -29,6 +29,14 @@ function guestFields(value) {
   if (new Set([result.email, ...result.attendees.map(member => member.email)]).size !== attendees.length + 1) {
     throw fail(400, "Use a different email for each guest.");
   }
+  if (value.eventPermission !== true || (attendees.length && value.guestPermission !== true) ||
+      (result.dietaryRestrictions && value.mealPermission !== true)) {
+    throw fail(400, "Confirm permission for this RSVP, any additional guests and any dietary notes.");
+  }
+  result.permissions = {
+    notice: "event-v1", recordedAt: new Date(), event: true,
+    guestPermissionAttested: attendees.length > 0, mealPlanning: Boolean(result.dietaryRestrictions),
+  };
   return result;
 }
 
@@ -59,7 +67,7 @@ async function limitPublicRequests(db, req) {
     const previous = (await tx.get(key)).data();
     const current = previous?.endsAt > now ? previous : {count: 0, endsAt: now + 600000};
     if (current.count >= 20) throw fail(429, "Please wait before making more RSVP requests.");
-    tx.set(key, {...current, count: current.count + 1});
+    tx.set(key, {...current, count: current.count + 1, purgeAt: new Date(current.endsAt)});
   });
 }
 
@@ -70,8 +78,8 @@ async function sendLink(db, owner, event, status) {
   const allowed = await db.runTransaction(async tx => {
     const limit = (await tx.get(key)).data();
     if (limit?.nextAt > now) return false;
-    tx.set(key, {nextAt: now + 120000});
-    tx.set(access, {id: owner.id, email: owner.email, eventId: event.id, expires: now + 86400000});
+    tx.set(key, {nextAt: now + 120000, purgeAt: new Date(now + 120000)});
+    tx.set(access, {id: owner.id, email: owner.email, eventId: event.id, expires: now + 86400000, purgeAt: new Date(now + 86400000)});
     return true;
   });
   if (!allowed) return false;
