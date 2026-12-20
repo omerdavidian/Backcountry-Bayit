@@ -79,10 +79,20 @@ export default function Donations() {
   const visible = gifts.filter(g =>
     (!year || g.date.startsWith(year)) && (!method || g.method === method) &&
     (!filter || (filter === "Letters" ? waiting(g) : filter === g.status || filter === g.mail)) &&
-    [g.name, g.email, g.campaign, g.reference, g.source, g.sheet?.organization, g.sheet?.submittedBy].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+    [g.name, g.email, g.campaign, g.reference, g.source, g.sheet?.organization, g.sheet?.submittedBy, g.address].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const received = visible.filter(g => g.status === "Received");
   const total = received.reduce((sum, g) => sum + g.cents, 0);
-  const history = form.email ? gifts.filter(g => g.email && g.email === form.email.toLowerCase() && g.status === "Received") : [];
+  const anchor = original || {};
+  const normalize = name => (name || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const emailProfiles = new Set(gifts.filter(gift => anchor.email && gift.email === anchor.email && gift.donorId).map(gift => gift.donorId));
+  const profileId = anchor.donorId || (emailProfiles.size === 1 ? [...emailProfiles][0] : null);
+  const donorGifts = gifts.filter(gift => {
+    if (gift.id === anchor.id) return true;
+    if (gift.donorId) return gift.donorId === profileId;
+    if (anchor.email) return gift.email === anchor.email;
+    return !anchor.donorId && !gift.email && normalize(anchor.name) && normalize(gift.name) === normalize(anchor.name);
+  });
+  const history = donorGifts.filter(g => g.status === "Received");
 
   function open(type, gift) {
     setError("");
@@ -104,7 +114,7 @@ export default function Donations() {
       if (body) {
         const result = await request(body);
         setNotice(result.sent ? "Thank-you email accepted by Resend." :
-          result.saved ? "Donation saved." : result.added + " added · " + result.skipped + " already recorded");
+          result.updated ? "Donor profile saved across " + result.updated + " gifts." : result.saved ? "Donation saved." : result.added + " added · " + result.skipped + " already recorded");
         if (dialog) setClosing(true);
       }
       setData(await request());
@@ -129,7 +139,7 @@ export default function Donations() {
     <Form.Group controlId={"gift-" + key} key={key}>
       <Form.Label>{title}</Form.Label>
       <Form.Control type={type} value={form[key] || ""} maxLength={180}
-        disabled={locked && !["notes", "campaign"].includes(key)}
+        disabled={dialog !== "Donor profile" && locked && !["notes", "campaign"].includes(key)}
         onChange={e => setForm({...form, [key]: e.target.value})} {...extra} />
     </Form.Group>;
   const warning = error && <Alert variant="danger">{error}</Alert>;
@@ -163,7 +173,7 @@ export default function Donations() {
       </div>
       <div className="gift-ledger">
         <div className="gift-tools">
-          <Form.Control type="search" placeholder="Donor, campaign or reference" aria-label="Search donations" value={query} onChange={e => setQuery(e.target.value)} />
+          <Form.Control type="search" placeholder="Search donor name, email, address or reference" aria-label="Search donors and donations" value={query} onChange={e => setQuery(e.target.value)} />
           <Form.Select aria-label="Year" value={year} onChange={e => setYear(e.target.value)}><option value="">All years</option>
             {[...new Set(gifts.map(g => g.date.slice(0,4)))].map(y => <option key={y}>{y}</option>)}</Form.Select>
           <Form.Select aria-label="Payment method" value={method} onChange={e => setMethod(e.target.value)}><option value="">All methods</option>
@@ -209,7 +219,14 @@ export default function Donations() {
                 {data.methods.map(m => <option key={m}>{m}</option>)}</Form.Select></Form.Group>
             {field("reference", "Transaction reference", "text", {disabled: Boolean(form.id), placeholder: "No account or card numbers"})}
             {field("name", "Donor name")}
-            {field("email", "Donor email", "email", {maxLength: 254})}
+            {field("email", "Donor email", "email", {maxLength: 254, readOnly: Boolean(form.id)})}
+            {form.id && <div>
+              <span>{form.address || "No mailing address saved"}</span>
+              <Button type="button" className="d-block px-0" variant="link" disabled={form !== original} onClick={() => {
+                setForm(original);
+                setDialog("Donor profile");
+              }}>Edit donor profile</Button>
+            </div>}
             {field("campaign", "Campaign or fund")}
             {form.id && <Form.Group controlId="gift-status"><Form.Label>Status</Form.Label>
               <Form.Select value={form.status} onChange={e => setForm({...form, status: e.target.value})}>
@@ -221,7 +238,7 @@ export default function Donations() {
             <dl className="gift-fields mt-2">{Object.entries(sheetColumns).map(([key, title]) =>
               <div key={key}><dt>{key === "payment" ? "Original form of payment" : title}</dt><dd>{form.sheet[key] || "—"}</dd></div>)}</dl>
           </details>}
-          {history.length > 0 && <p className="mt-3">Giving history for this email · {history.length} gifts · {format(history.reduce((s,g) => s + g.cents, 0))}</p>}
+          {history.length > 0 && <p className="mt-3">Donor giving history · {history.length} gifts · {format(history.reduce((s,g) => s + g.cents, 0))}</p>}
           {form.id ? <div className="mt-3">
             <p>{form.source} · {form.mail}{form.submittedAt && " · " + new Date(form.submittedAt).toLocaleString()}</p>
             {official && <div className="mb-3">
@@ -236,6 +253,18 @@ export default function Donations() {
             {!locked && <Form.Text>Save your edits before approval. Clear the draft to regenerate it from the gift details.</Form.Text>}
           </div> : <p className="mt-3">Saving creates a thank-you draft for your review.</p>}
         </Form>}
+        {dialog === "Donor profile" && <Form id="donor-profile" onSubmit={e => {
+          e.preventDefault();
+          run({action: "saveDonor", id: anchor.id, version: anchor.version, email: form.email,
+            address: form.address, ids: donorGifts.map(gift => gift.id)});
+        }}>
+          <h2 className="h5">{anchor.name || anchor.email || "Unnamed donor"}</h2>
+          <p>Saving updates the email and mailing address on the gifts listed below. Review the matches before saving.</p>
+          {field("email", "Donor email", "email", {maxLength: 254})}
+          {field("address", "Mailing address", "text", {as: "textarea", rows: 3, maxLength: 500})}
+          <p className="mt-3 mb-1">{donorGifts.length} matching gifts</p>
+          <ul>{donorGifts.map(gift => <li key={gift.id}>{gift.date} · {format(gift.cents)} · {gift.name || gift.email || "Unnamed donor"}</li>)}</ul>
+        </Form>}
         {dialog === "Approve thank-you" && <>
           <article className="gift-letter-page">
             <header className="gift-letterhead">
@@ -245,7 +274,7 @@ export default function Donations() {
             </header>
             <h2>{official ? "Charitable contribution acknowledgment" : "Thank you for your gift"}</h2>
             <dl className="gift-letter-details">
-              <dt>Donor</dt><dd>{form.name || form.email || "Anonymous donor"}{form.name && form.email && <><br />{form.email}</>}</dd>
+              <dt>Donor</dt><dd>{form.name || form.email || "Anonymous donor"}{form.name && form.email && <><br />{form.email}</>}{form.address && <><br /><span style={{whiteSpace: "pre-line"}}>{form.address}</span></>}</dd>
               <dt>Gift date</dt><dd>{form.date}</dd>
               <dt>Gift amount</dt><dd>{format(form.cents)} USD</dd>
               {form.method && <><dt>Payment method</dt><dd>{form.method}</dd></>}
@@ -287,6 +316,7 @@ export default function Donations() {
         </>}
       </Modal.Body>
       <Modal.Footer>
+        {dialog === "Donor profile" && <Button type="submit" form="donor-profile" disabled={busy}>Save donor profile</Button>}
         {editing && <>
           {form.id && form.draft &&
             <Button variant="outline-primary" disabled={busy || form !== original}
