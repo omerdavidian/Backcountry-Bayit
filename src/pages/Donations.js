@@ -4,7 +4,7 @@ import {FaDownload, FaPlus, FaSync} from "react-icons/fa";
 import Papa from "papaparse";
 import {authorizedFetch} from "../utils/apiClient";
 import {columns, sheetColumns, importRows} from "../utils/donationCsv";
-import {letterText} from "../utils/donationLetter";
+import {annualDonorGroups, letterText} from "../utils/donationLetter";
 import "./Donations.css";
 
 const format = cents => (cents / 100).toLocaleString("en-US", {style: "currency", currency: "USD"});
@@ -37,7 +37,7 @@ function canPrintLetter(gift) {
 
 const hasLetter = gift => gift.status === "Received" && Boolean(gift.draft?.trim());
 
-function DownloadLetters({letters, children}) {
+function DownloadLetters({letters, children, annual = false}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return <>
@@ -46,7 +46,7 @@ function DownloadLetters({letters, children}) {
       setError("");
       try {
         const {saveDonationLetters} = await import("../utils/donationPdf");
-        await saveDonationLetters(letters);
+        await saveDonationLetters(letters, annual);
       } catch (e) {
         setError(e.message || "Could not download the PDF.");
       } finally {
@@ -57,15 +57,21 @@ function DownloadLetters({letters, children}) {
   </>;
 }
 
-function DonationLetter({gift}) {
-  const official = gift.cents >= 25000;
+function Letterhead() {
   return (
-  <article className="gift-letter-page">
     <header className="gift-letterhead">
       <img src="/logo192.png" alt="Backcountry Bayit logo" width="68" height="68" />
       <div><strong>Backcountry Bayit</strong><div>PO Box 4531, Frisco, CO 80443</div>
         <div>info@bcbayit.org · backcountrybayit.com</div><div>EIN 93-4269107</div></div>
     </header>
+  );
+}
+
+function DonationLetter({gift}) {
+  const official = gift.cents >= 25000;
+  return (
+  <article className="gift-letter-page">
+    <Letterhead />
     <h2>{official && canPrintLetter(gift) ? "Charitable contribution acknowledgment" : "Thank you for your donation"}</h2>
     <dl className="gift-letter-details">
       <dt>Donor</dt><dd>{gift.name || gift.email || "Anonymous donor"}{gift.name && gift.email && <><br />{gift.email}</>}{gift.address && <><br /><span style={{whiteSpace: "pre-line"}}>{gift.address}</span></>}</dd>
@@ -79,7 +85,7 @@ function DonationLetter({gift}) {
   );
 }
 
-function BatchLetters({gifts, initialYear, initialSelection}) {
+function IndividualBatchLetters({gifts, initialYear, initialSelection}) {
   const [year, setYear] = useState(initialYear);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(() => new Set(initialSelection));
@@ -148,6 +154,90 @@ function BatchLetters({gifts, initialYear, initialSelection}) {
       </>}
     </div>
     {preview && <div className="gift-letter-batch">{letters.map(gift => <DonationLetter key={gift.id} gift={gift} />)}</div>}
+  </>;
+}
+
+function AnnualBatchLetters({gifts, initialYear, initialSelection}) {
+  const years = [...new Set(gifts.filter(gift => gift.status === "Received").map(gift => gift.date.slice(0, 4)))].sort().reverse();
+  const [year, setYear] = useState(() => years.includes(initialYear) ? initialYear : years[0] || "");
+  const [selected, setSelected] = useState(() => new Set(annualDonorGroups(gifts, year)
+    .filter(donor => donor.donations.some(gift => initialSelection.has(gift.id))).map(donor => donor.id)));
+  const [query, setQuery] = useState("");
+  const [preview, setPreview] = useState(false);
+  const donors = annualDonorGroups(gifts, year);
+  const letters = donors.filter(donor => selected.has(donor.id));
+  const matching = donors.filter(donor => [donor.name, donor.email].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+
+  if (preview) return <>
+    <div className="gift-batch-controls d-flex flex-wrap align-items-center gap-2 mb-3">
+      <Button variant="outline-secondary" onClick={() => setPreview(false)}>Back to selection</Button>
+      <DownloadLetters letters={letters} annual>Download annual batch PDF</DownloadLetters>
+    </div>
+    <div className="gift-letter-batch">{letters.map(donor => <article className="gift-letter-page" key={donor.id}>
+      <Letterhead />
+      <h2>{donor.year} {donor.canAcknowledge ? "charitable contribution acknowledgment" : "annual donation summary"}</h2>
+      <p style={{whiteSpace: "pre-line"}}>{[donor.name || donor.email || "Anonymous donor", donor.address, donor.name && donor.email].filter(Boolean).join("\n")}</p>
+      <table className="table table-sm">
+        <thead><tr><th scope="col">Donation date</th><th scope="col" className="text-end">Donation amount</th></tr></thead>
+        <tbody>{donor.donations.map(gift => <tr key={gift.id}><td>{gift.date}</td><td className="text-end">{format(gift.cents)}</td></tr>)}</tbody>
+        <tfoot><tr><th scope="row">Yearly total</th><td className="text-end"><strong>{format(donor.cents)} USD</strong></td></tr></tfoot>
+      </table>
+      <p className="gift-letter-message">{donor.body}</p>
+      {letters.length > 1 && <div className="gift-batch-controls"><DownloadLetters letters={[donor]} annual>
+        Download this donor’s PDF
+      </DownloadLetters></div>}
+    </article>)}</div>
+  </>;
+
+  return <div className="gift-batch-controls">
+    <p>Each letter includes all received donations for that donor in the selected year. Review the names and totals before exporting. Unlinked gifts with the same full name and mailing address are grouped together.</p>
+    <div className="gift-tools mb-3">
+      <Form.Select aria-label="Annual summary year" value={year} onChange={event => {
+        setYear(event.target.value);
+        setSelected(new Set());
+      }}>
+        {!years.length && <option value="">No years available</option>}
+        {years.map(value => <option key={value}>{value}</option>)}
+      </Form.Select>
+      <Form.Control type="search" aria-label="Search annual donors" placeholder="Search donors" value={query}
+        onChange={event => setQuery(event.target.value)} />
+    </div>
+    <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <Button size="sm" variant="outline-primary" disabled={!donors.length}
+        onClick={() => setSelected(new Set(donors.map(donor => donor.id)))}>Select all donors in {year}</Button>
+      <Button size="sm" variant="outline-secondary" disabled={!selected.size} onClick={() => setSelected(new Set())}>Clear selection</Button>
+      <span role="status">{letters.length} selected</span>
+    </div>
+    {!matching.length && <p>No donors match this selection.</p>}
+    {matching.map((donor, index) => <div key={donor.id} className="gift-batch-donor">
+      <Form.Check id={"annual-donor-" + index} checked={selected.has(donor.id)} onChange={event => {
+        const checked = event.target.checked;
+        setSelected(current => {
+          const next = new Set(current);
+          if (checked) next.add(donor.id);
+          else next.delete(donor.id);
+          return next;
+        });
+      }} label={(donor.name || donor.email || "Unnamed donor") + " · " + donor.donations.length +
+        (donor.donations.length === 1 ? " donation" : " donations") + " · " + format(donor.cents)} />
+      {donor.donations.some(gift => gift.cents >= 25000) && !donor.canAcknowledge &&
+        <small className="text-muted">Exports as a summary. A $250+ donation is missing acknowledgment details.</small>}
+    </div>)}
+    <Button className="mt-3" disabled={!letters.length} onClick={() => setPreview(true)}>Preview annual summaries</Button>
+  </div>;
+}
+
+function BatchLetters(props) {
+  const [mode, setMode] = useState("individual");
+  return <>
+    <Form.Group className="mb-3 gift-batch-controls" controlId="gift-letter-mode">
+      <Form.Label>Letter type</Form.Label>
+      <Form.Select value={mode} onChange={event => setMode(event.target.value)}>
+        <option value="individual">Individual donation letters</option>
+        <option value="annual">Annual donor summary</option>
+      </Form.Select>
+    </Form.Group>
+    {mode === "annual" ? <AnnualBatchLetters {...props} /> : <IndividualBatchLetters {...props} />}
   </>;
 }
 

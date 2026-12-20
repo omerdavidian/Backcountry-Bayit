@@ -99,3 +99,24 @@ test('donor profile updates reviewed gifts and leaves unrelated gifts and email 
   expect(records.get(third).email).toBe(gift.email);
   expect(send).not.toHaveBeenCalled();
 });
+
+test('annual donor letters list received donations by date, total once and retain the per-gift acknowledgment threshold', () => {
+  const {annualDonorGroups} = require('./utils/donationLetter');
+  const donation = {name:'Sample Donor',date:'2026-03-01',status:'Received',cents:15000};
+  const [summary] = annualDonorGroups([
+    {...donation,id:'a'},
+    {...donation,id:'b',date:'2026-02-01'},
+    {...donation,id:'prior',date:'2025-01-01'},
+    {...donation,id:'refunded',status:'Refunded'},
+  ], '2026');
+  expect(summary.donations.map(item => item.id)).toEqual(['b','a']);
+  expect(summary.cents).toBe(30000);
+  expect(summary.canAcknowledge).toBe(false);
+  expect(summary.body).toContain('Robyn Goldstein (she/her)');
+  const [formal] = annualDonorGroups([
+    {...donation,id:'a',cents:25000,goodsStatement:'No goods or services were provided.'},
+    {...donation,id:'b',cents:1000},
+  ],'2026');
+  expect(formal.canAcknowledge).toBe(true);
+  expect(formal.body).toContain('No goods or services were provided.');
+});
