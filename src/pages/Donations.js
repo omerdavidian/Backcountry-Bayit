@@ -1,0 +1,271 @@
+import React, {useEffect, useState} from "react";
+import {Alert, Button, Form, Modal} from "react-bootstrap";
+import {FaBell, FaChevronRight, FaDownload, FaPlus, FaSync} from "react-icons/fa";
+import Papa from "papaparse";
+import {authorizedFetch} from "../utils/apiClient";
+import "./Donations.css";
+
+const format = cents => (cents / 100).toLocaleString("en-US", {style: "currency", currency: "USD"});
+const today = () => new Date().toLocaleDateString("en-CA", {timeZone: "America/Denver"});
+const columns = ["date", "amount", "method", "reference", "name", "email", "campaign", "notes"];
+const statuses = ["Review", "Received", "Refunded", "Voided"];
+const waiting = gift => gift.status === "Received" && gift.mail === "Draft";
+const label = gift => waiting(gift) ? (gift.email ? "Review letter" : "Needs email") :
+  gift.status === "Received" ? gift.mail : gift.status;
+
+async function request(body) {
+  const response = await authorizedFetch("/api/donations", body ? {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+  } : undefined);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Unable to load donations.");
+  return result;
+}
+
+function download(rows) {
+  const csv = Papa.unparse(rows, {escapeFormulae: true});
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([csv], {type: "text/csv;charset=utf-8"}));
+  link.download = "backcountry-gifts-" + today() + ".csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function importRows(text) {
+  const parsed = Papa.parse(text, {header: true, delimiter: ",", skipEmptyLines: "greedy",
+    transformHeader: key => key.trim().toLowerCase()});
+  if (parsed.errors.length || !parsed.data.length || parsed.data.length > 100 ||
+    !columns.slice(0,4).every(key => parsed.meta.fields.includes(key))) {
+    throw new Error("Use the template with 1–100 rows, including a reference for each gift.");
+  }
+  return parsed.data.map(row => Object.fromEntries(columns.map(key => [key, row[key]?.trim() || ""])));
+}
+
+export default function Donations() {
+  const [data, setData] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [method, setMethod] = useState("");
+  const [year, setYear] = useState("");
+  const [filter, setFilter] = useState("");
+  const [dialog, setDialog] = useState("");
+  const [closing, setClosing] = useState(false);
+  const [original, setOriginal] = useState(null);
+  const [form, setForm] = useState({});
+  const [batch, setBatch] = useState([]);
+  const [alerts, setAlerts] = useState(() => localStorage.getItem("gift-alerts") !== "off");
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const result = await request();
+        if (!active) return;
+        setData(result);
+        for (const [source, connected] of Object.entries(result.feeds)) {
+          if (!connected || !active) continue;
+          try {
+            const imported = await request({action: "sync", source});
+            if (active && imported.added) setData(await request());
+          } catch (e) {
+            if (active) setError(e.message);
+          }
+        }
+      } catch (e) {
+        if (active) setError(e.message);
+      }
+    }
+    load();
+    return () => { active = false; };
+  }, []);
+
+  const gifts = data?.gifts || [];
+  const review = gifts.filter(g => g.status === "Review").length;
+  const drafts = gifts.filter(waiting).length;
+  const visible = gifts.filter(g =>
+    (!year || g.date.startsWith(year)) && (!method || g.method === method) &&
+    (!filter || (filter === "Letters" ? waiting(g) : filter === g.status || filter === g.mail)) &&
+    [g.name, g.email, g.campaign, g.reference, g.source].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const received = visible.filter(g => g.status === "Received");
+  const total = received.reduce((sum, g) => sum + g.cents, 0);
+  const history = form.email ? gifts.filter(g => g.email && g.email === form.email.toLowerCase() && g.status === "Received") : [];
+
+  function open(type, gift) {
+    setError("");
+    setNotice("");
+    setBatch([]);
+    const initial = gift ? {...gift, amount: (gift.cents / 100).toFixed(2)} :
+      {date: today(), requestId: window.crypto.randomUUID(), method: "Zelle"};
+    setOriginal(initial);
+    setForm(initial);
+    setDialog(type);
+  }
+
+  async function run(body) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      if (body) {
+        const result = await request(body);
+        setNotice(result.sent ? "Thank-you email accepted by Resend." :
+          result.saved ? "Donation saved." : result.added + " added · " + result.skipped + " already recorded");
+        if (dialog) setClosing(true);
+      }
+      setData(await request());
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function queue(value) {
+    setMethod("");
+    setYear("");
+    setQuery("");
+    setFilter(value);
+  }
+
+  const locked = ["Sent", "Mailed", "Sending", "Unconfirmed"].includes(form.mail);
+  const field = (key, title, type = "text", extra = {}) =>
+    <Form.Group controlId={"gift-" + key} key={key}>
+      <Form.Label>{title}</Form.Label>
+      <Form.Control type={type} value={form[key] || ""} maxLength={180}
+        disabled={locked && !["notes", "campaign"].includes(key)}
+        onChange={e => setForm({...form, [key]: e.target.value})} {...extra} />
+    </Form.Group>;
+  const warning = error && <Alert variant="danger">{error}</Alert>;
+  const editing = dialog === "Donation details" || dialog === "Record donation";
+
+  return <section className="gifts" aria-label="Donations">
+    <header className="dashboard-section-head">
+      <h2>Donations</h2>
+      <div className="gift-tools">
+        <Button variant="light" aria-label="Refresh ledger" disabled={busy} onClick={() => run()}><FaSync /></Button>
+        <Button disabled={!data} variant="outline-primary" onClick={() => open("Imports & alerts")}>Imports &amp; alerts</Button>
+        <Button disabled={!data} onClick={() => open("Record donation")}><FaPlus /> Record donation</Button>
+      </div>
+    </header>
+    {!dialog && warning}
+    {notice && <Alert variant="success" role="status">{notice}</Alert>}
+    {!data && !error && <p role="status">Loading donations…</p>}
+    {data && <>
+      {alerts && (review + drafts > 0) && <div className="gift-alert" role="status"><FaBell />
+        <button onClick={() => queue("Review")}>{review} deposits to verify</button>
+        <button onClick={() => queue("Letters")}>{drafts} thank-you drafts</button>
+      </div>}
+      <div className="gift-summary">
+        <div><small>Received · current selection</small><strong>{format(total)}</strong><span>{received.length} gifts</span></div>
+        <div className="gift-breakdown">{data.methods.map(item => {
+          const amount = received.filter(g => g.method === item).reduce((sum, g) => sum + g.cents, 0);
+          return amount > 0 && <button key={item} onClick={() => setMethod(item)}>
+            <span>{item}</span><i><b style={{width: (100 * amount / total) + "%"}} /></i>{format(amount)}
+          </button>;
+        })}</div>
+      </div>
+      <div className="gift-ledger">
+        <div className="gift-tools">
+          <Form.Control type="search" placeholder="Donor, campaign or reference" aria-label="Search donations" value={query} onChange={e => setQuery(e.target.value)} />
+          <Form.Select aria-label="Year" value={year} onChange={e => setYear(e.target.value)}><option value="">All years</option>
+            {[...new Set(gifts.map(g => g.date.slice(0,4)))].map(y => <option key={y}>{y}</option>)}</Form.Select>
+          <Form.Select aria-label="Payment method" value={method} onChange={e => setMethod(e.target.value)}><option value="">All methods</option>
+            {data.methods.map(m => <option key={m}>{m}</option>)}</Form.Select>
+          <Form.Select aria-label="Filter status" value={filter} onChange={e => setFilter(e.target.value)}><option value="">All statuses</option>
+            {[...statuses, "Letters", "Sent", "Mailed", "Sending", "Unconfirmed"].map(s => <option key={s}>{s}</option>)}</Form.Select>
+          <Button disabled={!visible.length} variant="light" onClick={() => download(visible.map(g => ({
+            date: g.date, amount: (g.cents / 100).toFixed(2), method: g.method, reference: g.reference,
+            name: g.name, email: g.email, campaign: g.campaign, status: g.status, source: g.source, letter: g.mail,
+          })))}><FaDownload /> CSV</Button>
+        </div>
+        {!visible.length && <p className="p-4 text-center">{gifts.length ? "No matching donations." : "Record your first gift or import a CSV to begin."}</p>}
+        {visible.map(g => <button className="gift-entry" key={g.id} onClick={() => open("Donation details", g)}>
+          <span><strong>{g.name || g.email || "Unnamed donor"}</strong><small>{g.campaign || g.source}</small></span>
+          <span>{g.method}<small>{g.date}</small></span>
+          <strong>{format(g.cents)}</strong><span className="gift-state" data-state={label(g)}>{label(g)}</span><FaChevronRight />
+        </button>)}
+      </div>
+    </>}
+    <Modal className={dialog === "Approve thank-you" ? "gift-letter" : ""} show={Boolean(dialog) && !closing} centered scrollable size="lg" onHide={() => {if (!busy) {setError(""); setClosing(true);}}}
+      onExited={() => {setDialog(""); setClosing(false); setForm({}); setOriginal(null);}}>
+      <Modal.Header closeButton={!busy}><Modal.Title>{dialog}</Modal.Title></Modal.Header>
+      <Modal.Body>
+        {warning}
+        {editing && <Form id="gift-form" onSubmit={e => {e.preventDefault(); run({...form, action: form.id ? "save" : "add"});}}>
+          <div className="gift-fields">
+            {field("amount", "Amount (USD)", "number", {required: true, step: ".01", min: ".01"})}
+            {field("date", "Gift date", "date", {required: true})}
+            <Form.Group controlId="gift-method"><Form.Label>Payment method</Form.Label>
+              <Form.Select disabled={Boolean(form.id)} value={form.method} onChange={e => setForm({...form, method: e.target.value})}>
+                {data.methods.map(m => <option key={m}>{m}</option>)}</Form.Select></Form.Group>
+            {field("reference", "Transaction reference", "text", {disabled: Boolean(form.id), placeholder: "No account or card numbers"})}
+            {field("name", "Donor name")}
+            {field("email", "Donor email", "email", {maxLength: 254})}
+            {field("campaign", "Campaign or fund")}
+            {form.id && <Form.Group controlId="gift-status"><Form.Label>Status</Form.Label>
+              <Form.Select value={form.status} onChange={e => setForm({...form, status: e.target.value})}>
+                {statuses.map(s => <option key={s}>{s}</option>)}</Form.Select></Form.Group>}
+            {field("notes", "Private notes", "text", {maxLength: 2000})}
+          </div>
+          {history.length > 0 && <p className="mt-3">Giving history for this email · {history.length} gifts · {format(history.reduce((s,g) => s + g.cents, 0))}</p>}
+          {form.id ? <div className="mt-3">
+            <p>{form.source} · {form.mail}{form.submittedAt && " · " + new Date(form.submittedAt).toLocaleString()}</p>
+            {field("draft", "Thank-you letter", "text", {as: "textarea", rows: 8, maxLength: 6000})}
+            {!data.emailReady && <p>Email setup required. Configure Resend to enable approvals.</p>}
+            {!locked && <Form.Text>Save your edits before approval. Clear the draft to regenerate it from the gift details.</Form.Text>}
+          </div> : <p className="mt-3">Saving creates a thank-you draft for your review.</p>}
+        </Form>}
+        {dialog === "Approve thank-you" && <>
+          <p>To <strong>{form.email || form.name || "Unnamed donor"}</strong> · {format(form.cents)} · {form.date}</p>
+          <h5>Thank you for supporting Backcountry Bayit</h5>
+          <p style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>{form.draft}</p>
+          <small>Backcountry Bayit · PO Box 4531, Frisco, CO 80443 · EIN 93-4269107</small>
+          <Button className="d-block mt-3" variant="link" onClick={() => setDialog("Donation details")}>Back to edit</Button>
+        </>}
+        {dialog === "Imports & alerts" && data && <>
+          <Form.Check type="switch" id="gift-alerts" label="Show review and letter reminders on this device" checked={alerts}
+            onChange={e => {setAlerts(e.target.checked); localStorage.setItem("gift-alerts", e.target.checked ? "on" : "off");}} />
+          <h5 className="mt-4">Automatic imports</h5>
+          <p>Connected accounts check the last 30 days when you open Donations. Verify deposits before counting them as gifts.</p>
+          {Object.entries(data.feeds).map(([source, ready]) => <div className="d-flex justify-content-between mb-2" key={source}>
+            <strong>{source}</strong>{ready ? <Button size="sm" disabled={busy} onClick={() => run({action:"sync", source})}>Sync now</Button> : "Setup required"}
+          </div>)}
+          <p>External import API · {data.importReady ? "Configured" : "Setup required"}</p>
+          <details className="mb-3"><summary>Connection requirements</summary>
+            <p>Use server environment variables in Vercel. PayPal needs Transaction Search access with PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET. Wells Fargo needs a linked Plaid Transactions account with PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ACCESS_TOKEN and PLAID_ACCOUNT_ID.</p>
+            <p>For a trusted integration, configure DONATION_IMPORT_KEY with a random secret of at least 32 characters. POST JSON to /api/donations with the X-Donation-Key header and a rows array using the CSV fields.</p>
+          </details>
+          <h5>Import donations</h5>
+          <p>Use YYYY-MM-DD, positive USD amounts and one transaction reference per payment method and gift. Include only individual gifts, excluding transfers and processor payouts.</p>
+          <p>{data.methods.join(" · ")}</p>
+          <Button variant="outline-primary" onClick={() => download([columns])}>Download template</Button>
+          <Form.Control className="my-3" type="file" accept=".csv" aria-label="Donation CSV" onChange={async e => {
+            setBatch([]); setError("");
+            try { setBatch(importRows(await e.target.files[0].text())); } catch (err) { setError(err.message); }
+          }} />
+          {batch.length > 0 && <p>{batch.length} rows ready for review</p>}
+        </>}
+      </Modal.Body>
+      <Modal.Footer>
+        {editing && <>
+          {form.id && waiting(form) &&
+            <Button variant="outline-primary" disabled={busy || form !== original}
+              onClick={() => setDialog("Approve thank-you")}>Review &amp; approve</Button>}
+          <Button disabled={busy || ["Sending","Unconfirmed"].includes(form.mail)} type="submit" form="gift-form">Save donation</Button>
+        </>}
+        {dialog === "Approve thank-you" && <>
+          <Button variant="light" onClick={() => window.print()}>Print letter</Button>
+          <Button variant="outline-primary" disabled={busy} onClick={() => {
+            if (window.confirm("Confirm you mailed this letter separately? This closes the draft.")) {
+              run({action:"mailed", id:form.id, version:form.version, approved:true});
+            }
+          }}>Mark as mailed</Button>
+          {form.email && data.emailReady && <Button disabled={busy} onClick={() => run({action:"approve", id:form.id, version:form.version, approved:true})}>Approve &amp; send</Button>}
+        </>}
+        {dialog === "Imports & alerts" && <Button disabled={busy || !batch.length} onClick={() => run({action:"import", rows:batch})}>Import for review</Button>}
+      </Modal.Footer>
+    </Modal>
+  </section>;
+}

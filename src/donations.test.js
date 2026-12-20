@@ -1,0 +1,86 @@
+/** @jest-environment node */
+jest.mock('../api/_auth', () => ({requireAdmin: jest.fn()}));
+jest.mock('../api/firebase-admin', () => ({initAdmin: jest.fn()}));
+jest.mock(require.resolve('resend', {paths: [require.resolve('../api/_donations')]}), () => ({Resend: jest.fn()}));
+const {Resend} = require(require.resolve('resend', {paths: [require.resolve('../api/_donations')]}));
+const {requireAdmin} = require('../api/_auth');
+const handler = require('../api/_donations');
+const gift = {date:'2026-01-20', amount:'35.15', email:'donor@example.test', name:'Alex', method:'Zelle', reference:'demo'};
+let records, send;
+
+beforeEach(() => {
+  records = new Map();
+  const doc = id => ({id, update: data => records.set(id, {...records.get(id), ...data})});
+  const snapshot = ref => ({id: ref.id, ref, exists: records.has(ref.id), get: key => records.get(ref.id)?.[key], data: () => records.get(ref.id)});
+  const tx = {get: snapshot, getAll: (...refs) => refs.map(snapshot), create: (ref,data) => records.set(ref.id,data),
+    update: (ref,data) => ref.update(data)};
+  let tail = Promise.resolve();
+  const db = {collection: () => ({doc}), runTransaction: callback => {
+    const result = tail.then(() => callback(tx));
+    tail = result.catch(() => {});
+    return result;
+  }};
+  requireAdmin.mockResolvedValue({admin:{firestore: () => db}, decoded:{uid:'admin'}});
+  process.env.RESEND_API_KEY = 'test';
+  send = jest.fn().mockResolvedValue({data:{id:'mock'}});
+  Resend.mockImplementation(() => ({emails:{send}}));
+});
+
+async function post(body) {
+  const response = {code:200, setHeader(){}, status(code){this.code=code;return this;}, json(data){this.data=data;}};
+  await handler({method:'POST',headers:{},body},response);
+  return response;
+}
+
+test('admin only, transaction deduplication, review before approval and concurrent send protection', async () => {
+  requireAdmin.mockRejectedValueOnce({status:403});
+  const input = {action:'import',rows:[gift]};
+  expect((await post(input)).code).toBe(403);
+  expect((await post(input)).data.added).toBe(1);
+  expect((await post(input)).data.skipped).toBe(1);
+  const [id] = records.keys();
+  expect(records.get(id).cents).toBe(3515);
+  const approve = {id,action:'approve',version:1,approved:true};
+  expect((await post(approve)).code).toBe(409);
+  expect((await post({...gift,id,action:'save',version:1,status:'Received',draft:'Thank you Alex'})).code).toBe(200);
+  expect((await post(approve)).code).toBe(409);
+  expect(send).not.toHaveBeenCalled();
+  const results = await Promise.all([1,2].map(() => post({...approve,version:2})));
+  expect(results.map(r => r.code).sort()).toEqual([200,409]);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0][0].text).toContain('Thank you Alex');
+  expect(records.get(id).mail).toBe('Sent');
+});
+
+test('manual creation generates a draft and rejects invalid currency', async () => {
+  expect((await post({...gift,action:'add',amount:'1.001'})).code).toBe(400);
+  expect((await post({...gift,action:'add'})).data.added).toBe(1);
+  expect([...records.values()][0].draft).toContain('$35.15');
+  expect(send).not.toHaveBeenCalled();
+});
+
+test('provider feeds queue USD receipts, skip bank payouts, and tolerate retries', async () => {
+  const original = global.fetch;
+  const keys = ['PLAID_CLIENT_ID','PLAID_SECRET','PLAID_ACCESS_TOKEN','PLAID_ACCOUNT_ID','PAYPAL_CLIENT_ID','PAYPAL_CLIENT_SECRET'];
+  for (const key of keys) process.env[key] = 'fixture';
+  const transactions = ['Zelle from Alex', 'PAYPAL transfer', 'VENMO cashout'].map((name,i) => ({
+    transaction_id: String(i), name, date: gift.date, iso_currency_code:'USD', amount:-35.15, account_id:'fixture',
+  }));
+  const reply = data => ({ok:true, json:async () => data});
+  global.fetch = jest.fn().mockResolvedValueOnce(reply({transactions,total_transactions:3}))
+    .mockResolvedValueOnce(reply({access_token:'test'}))
+    .mockResolvedValueOnce(reply({transaction_details:[{transaction_info:{
+      transaction_id:'fundraiser',transaction_amount:{value:'15.00',currency_code:'USD'},
+      transaction_status:'S',transaction_initiation_date:'2026-01-20T15:00:00Z',
+    }}]})).mockResolvedValueOnce(reply({transactions,total_transactions:3}));
+  try {
+    for (const source of ['Wells Fargo','PayPal','Wells Fargo']) {
+      expect((await post({action:'sync',source})).code).toBe(200);
+    }
+    expect([...records.values()].map(g => [g.method,g.status])).toEqual([['Zelle','Review'],['PayPal','Review']]);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    global.fetch = original;
+    for (const key of keys) delete process.env[key];
+  }
+});
