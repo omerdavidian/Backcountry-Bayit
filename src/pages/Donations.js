@@ -198,7 +198,7 @@ export default function Donations() {
   const gifts = data?.gifts || [];
   const visible = gifts.filter(g =>
     (!year || g.date.startsWith(year)) && (!method || g.method === method) &&
-    (!filter || (filter === "Letters" ? waiting(g) : filter === g.status || filter === g.mail)) &&
+    (!filter || (filter === "Needs acknowledgment ($250+)" ? waiting(g) && g.cents >= 25000 : filter === g.status || filter === g.mail)) &&
     [g.name, g.email, g.campaign, g.reference, g.source, g.sheet?.organization, g.sheet?.submittedBy, g.address].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   visible.sort((a, b) => {
     const value = gift => sort.key === "donor" ? (gift.name || gift.email || "Unnamed donor") : gift[sort.key];
@@ -312,7 +312,7 @@ export default function Donations() {
           <Form.Select aria-label="Payment method" value={method} onChange={e => setMethod(e.target.value)}><option value="">All methods</option>
             {data.methods.map(m => <option key={m}>{m}</option>)}</Form.Select>
           <Form.Select aria-label="Filter status" value={filter} onChange={e => setFilter(e.target.value)}><option value="">All statuses</option>
-            {[...statuses, "Letters", "Sent", "Mailed", "Sending", "Unconfirmed"].map(s => <option key={s}>{s}</option>)}</Form.Select>
+            {[...statuses, "Needs acknowledgment ($250+)", "Sent", "Mailed", "Sending", "Unconfirmed"].map(s => <option key={s}>{s}</option>)}</Form.Select>
           <Button disabled={!visible.length} variant="light" onClick={() => download(visible.map(g => ({
             date: g.date, amount: (g.cents / 100).toFixed(2), method: g.method, reference: g.reference,
             name: g.name, email: g.email, campaign: g.campaign, status: g.status, source: g.source, letter: g.mail,

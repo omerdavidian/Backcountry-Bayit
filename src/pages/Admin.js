@@ -819,6 +819,7 @@ function Admin({managerView = false}) {
             </button>
             </div>
           </aside>
+          <div className="dashboard-main">
           <div className="dashboard-intro">
         <div className="admin-page-header">
           <div>
@@ -1095,6 +1096,7 @@ function Admin({managerView = false}) {
             </div>
           </>
         )}
+          </div>
           </div>
         </div>
       </Container>
