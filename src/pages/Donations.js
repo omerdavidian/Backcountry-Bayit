@@ -66,12 +66,11 @@ function DonationLetter({gift}) {
       <div><strong>Backcountry Bayit</strong><div>PO Box 4531, Frisco, CO 80443</div>
         <div>info@bcbayit.org · backcountrybayit.com</div><div>EIN 93-4269107</div></div>
     </header>
-    {!canPrintLetter(gift) && <p className="fw-bold text-danger">Draft · not an official acknowledgment</p>}
-    <h2>{official && canPrintLetter(gift) ? "Charitable contribution acknowledgment" : "Thank you for your gift"}</h2>
+    <h2>{official && canPrintLetter(gift) ? "Charitable contribution acknowledgment" : "Thank you for your donation"}</h2>
     <dl className="gift-letter-details">
       <dt>Donor</dt><dd>{gift.name || gift.email || "Anonymous donor"}{gift.name && gift.email && <><br />{gift.email}</>}{gift.address && <><br /><span style={{whiteSpace: "pre-line"}}>{gift.address}</span></>}</dd>
-      <dt>Gift date</dt><dd>{gift.date}</dd>
-      <dt>Gift amount</dt><dd>{format(gift.cents)} USD</dd>
+      <dt>Donation date</dt><dd>{gift.date}</dd>
+      <dt>Donation amount</dt><dd>{format(gift.cents)} USD</dd>
       {gift.method && <><dt>Payment method</dt><dd>{gift.method}</dd></>}
       {gift.campaign && <><dt>Campaign</dt><dd>{gift.campaign}</dd></>}
     </dl>
@@ -105,13 +104,13 @@ function BatchLetters({gifts, initialYear, initialSelection}) {
   return <>
     <div className="gift-batch-controls">
       {preview ? <>
-        <p role="status">{letters.length} {letters.length === 1 ? "letter" : "letters"} ready to export. Incomplete acknowledgments are marked as drafts.</p>
+        <p role="status">{letters.length} {letters.length === 1 ? "letter" : "letters"} ready to export. Incomplete acknowledgments export as thank-you letters.</p>
         <div className="d-flex flex-wrap gap-2 mb-3">
           <Button variant="outline-secondary" onClick={() => setPreview(false)}>Back to selection</Button>
           <DownloadLetters letters={letters}>Download batch PDF</DownloadLetters>
         </div>
       </> : <>
-        <p>Export one letter per selected gift. Gifts of $250 or more without a donor name or goods or services statement export as drafts.</p>
+        <p>Export one letter per selected gift. Gifts of $250 or more without a donor name or goods or services statement export as thank-you letters.</p>
         <div className="gift-tools mb-3">
           <Form.Select aria-label="Letter year" value={year} onChange={e => {
             setYear(e.target.value);
@@ -142,7 +141,7 @@ function BatchLetters({gifts, initialYear, initialSelection}) {
               {rows.map(gift => <Form.Check key={gift.id} id={"batch-gift-" + gift.id} disabled={!hasLetter(gift)}
                 checked={selected.has(gift.id)} onChange={e => changeSelection([gift], e.target.checked)}
                 label={gift.date + " · " + format(gift.cents) +
-                  (!canPrintLetter(gift) ? (!gift.draft?.trim() ? " · Missing letter draft" : " · Draft acknowledgment") : "")} />)}
+                  (!canPrintLetter(gift) ? (!gift.draft?.trim() ? " · Missing letter draft" : " · Thank-you letter only") : "")} />)}
             </fieldset>;
           })}
         <Button className="mt-3" disabled={!letters.length} onClick={() => setPreview(true)}>Preview selected letters</Button>
@@ -359,7 +358,7 @@ export default function Donations() {
         {editing && <Form id="gift-form" onSubmit={e => {e.preventDefault(); run({...form, action: form.id ? "save" : "add"});}}>
           <div className="gift-fields">
             {field("amount", "Amount (USD)", "number", {required: true, step: ".01", min: ".01"})}
-            {field("date", "Gift date", "date", {required: true})}
+            {field("date", "Donation date", "date", {required: true})}
             <Form.Group controlId="gift-method"><Form.Label>Payment method</Form.Label>
               <Form.Select disabled={["Sending", "Unconfirmed"].includes(form.mail)} value={form.method} onChange={e => setForm({...form, method: e.target.value})}>
                 {data.methods.map(m => <option key={m}>{m}</option>)}</Form.Select></Form.Group>
@@ -413,7 +412,7 @@ export default function Donations() {
         </Form>}
         {dialog === "Approve thank-you" && <>
           <DonationLetter gift={form} />
-          {official && !letterReady && <p className="mt-3">To issue this acknowledgment, save the donor name and goods or services statement on a received gift.</p>}
+          {official && !letterReady && <p className="mt-3">This PDF is a thank-you letter. To issue a formal acknowledgment, save the donor name and goods or services statement on a received donation.</p>}
           <Button className="d-block mt-3" variant="link" onClick={() => setDialog("Donation details")}>Back to edit</Button>
         </>}
         {dialog === "Imports" && data && <>
@@ -452,7 +451,7 @@ export default function Donations() {
           <Button disabled={busy || ["Sending","Unconfirmed"].includes(form.mail)} type="submit" form="gift-form">Save donation</Button>
         </>}
         {dialog === "Approve thank-you" && <>
-          <DownloadLetters letters={form.draft?.trim() ? [form] : []}>{letterReady ? "Download PDF" : "Download draft PDF"}</DownloadLetters>
+          <DownloadLetters letters={form.draft?.trim() ? [form] : []}>Download PDF</DownloadLetters>
           <Button variant="outline-primary" disabled={busy || !letterReady || !waiting(form)} onClick={() => {
             if (window.confirm("Confirm you mailed this letter separately? This closes the draft.")) {
               run({action:"mailed", id:form.id, version:form.version, approved:true});
