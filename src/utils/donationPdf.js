@@ -1,4 +1,5 @@
 import {jsPDF} from "jspdf";
+import {letterText} from "./donationLetter";
 
 export async function saveDonationLetters(gifts) {
   const response = await fetch("/logo192.png");
@@ -51,11 +52,7 @@ export async function saveDonationLetters(gifts) {
       gift.method && "Payment method: " + gift.method, gift.campaign && "Campaign: " + gift.campaign,
     ].filter(Boolean).join("\n"));
     y += 10;
-    write(gift.draft);
-    if (official && gift.goodsStatement) {
-      y += 10;
-      write(gift.goodsStatement);
-    }
+    write(letterText(gift));
   });
   await pdf.save("Backcountry-Bayit-donor-letters.pdf", {returnPromise: true});
 }

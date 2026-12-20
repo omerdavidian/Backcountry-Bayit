@@ -4,6 +4,7 @@ import {FaDownload, FaPlus, FaSync} from "react-icons/fa";
 import Papa from "papaparse";
 import {authorizedFetch} from "../utils/apiClient";
 import {columns, sheetColumns, importRows} from "../utils/donationCsv";
+import {letterText} from "../utils/donationLetter";
 import "./Donations.css";
 
 const format = cents => (cents / 100).toLocaleString("en-US", {style: "currency", currency: "USD"});
@@ -74,8 +75,7 @@ function DonationLetter({gift}) {
       {gift.method && <><dt>Payment method</dt><dd>{gift.method}</dd></>}
       {gift.campaign && <><dt>Campaign</dt><dd>{gift.campaign}</dd></>}
     </dl>
-    <p className="gift-letter-message">{gift.draft}</p>
-    {official && <p className="gift-letter-message">{gift.goodsStatement}</p>}
+    <p className="gift-letter-message">{letterText(gift)}</p>
   </article>
   );
 }

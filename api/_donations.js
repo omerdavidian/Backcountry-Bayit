@@ -4,6 +4,7 @@ const {feeds, sync} = require("./_donationFeeds");
 const {requireAdmin} = require("./_auth");
 const {initAdmin} = require("./firebase-admin");
 const {emailLayout} = require("./_emailTemplates");
+const {letter, letterText} = require("../src/utils/donationLetter");
 
 const fail = (status, message) => Object.assign(new Error(message), {status});
 const digest = value => createHash("sha256").update(value).digest();
@@ -76,10 +77,14 @@ async function saveDonor(db, body, uid) {
   });
 }
 
-function letter(gift) {
+function legacyLetter(gift) {
   const greeting = gift.name ? "Dear " + gift.name + "," : "Dear friend,";
   return greeting + "\n\nThank you for your gift of " + money(gift.cents) + " on " + gift.date +
     ". Your support helps us set another place at the Shabbat table and welcome new friends to Jewish life in the Colorado Rockies.\n\nWith gratitude,\nThe Backcountry Bayit team";
+}
+
+function currentDraft(gift) {
+  return gift.mail === "Draft" && gift.draft === legacyLetter(gift) ? letter(gift) : gift.draft;
 }
 
 async function insert(db, rows, source, uid) {
@@ -131,7 +136,7 @@ async function change(db, body, uid) {
       if (current.status !== "Received" || current.mail !== "Draft" || body.approved !== true) {
         throw fail(409, "Review the saved letter first.");
       }
-      tx.update(ref, {...update, mail: "Mailed", approvedBy: uid, approvedAt: now, submittedAt: now});
+      tx.update(ref, {...update, mail: "Mailed", draft: currentDraft(current), approvedBy: uid, approvedAt: now, submittedAt: now});
       return;
     }
     if (sending) {
@@ -141,8 +146,8 @@ async function change(db, body, uid) {
       if (current.status !== "Received" || current.mail !== "Draft" || !current.email || !current.draft || body.approved !== true) {
         throw fail(409, "Review the saved letter and recipient before approval.");
       }
-      tx.update(ref, {...update, mail: "Sending", approvedBy: uid, approvedAt: now});
-      return current;
+      tx.update(ref, {...update, mail: "Sending", draft: currentDraft(current), approvedBy: uid, approvedAt: now});
+      return {...current, draft: currentDraft(current)};
     }
     if (!["Received", "Review", "Refunded", "Voided"].includes(body.status)) throw fail(400, "Invalid status.");
     const next = details({...body, email: current.email, method: body.method ?? current.method, reference: current.reference});
@@ -152,7 +157,7 @@ async function change(db, body, uid) {
       const draft = clean(body.draft, 6000);
       const goodsStatement = clean(body.goodsStatement, 1000);
       tx.update(ref, {...update, ...next, status: body.status, goodsStatement,
-        draft: !draft || draft === letter(current) ? letter(next) : draft});
+        draft: !draft || draft === letter(current) || draft === legacyLetter(current) ? letter(next) : draft});
     }
   });
   if (!sending) return {saved: true};
@@ -162,7 +167,7 @@ async function change(db, body, uid) {
       from: "Backcountry Bayit <noreply@bcbayit.org>", replyTo: "info@bcbayit.org", to: gift.email,
       subject: gift.cents >= 25000 ? "Backcountry Bayit contribution acknowledgment" : "Thank you for supporting Backcountry Bayit",
       ...emailLayout({category: "Donor appreciation", heading: gift.cents >= 25000 ? "Charitable contribution acknowledgment" : "Thank you for your gift",
-        paragraphs: [...gift.draft.split(/\n\n+/), ...(gift.cents >= 25000 ? [gift.goodsStatement] : [])],
+        paragraphs: letterText(gift).split(/\n\n+/),
         details: gift.cents >= 25000 ? [["Donor", gift.name], ["Gift date", gift.date], ["Cash contribution", money(gift.cents) + " USD"]] : [],
         note: "Backcountry Bayit · PO Box 4531, Frisco, CO 80443 · EIN 93-4269107"}),
     }, {idempotencyKey: "thanks/" + ref.id + "/" + gift.version});
@@ -217,7 +222,10 @@ module.exports = async (req, res) => {
         return res.json({pending: pending.docs.filter(doc => doc.get("status") === "Review" || doc.get("mail") === "Draft").length});
       }
       const records = await db.collection("donations").orderBy("date", "desc").get();
-      return res.json({gifts: records.docs.map(doc => ({id: doc.id, ...doc.data()})), methods,
+      return res.json({gifts: records.docs.map(doc => {
+        const gift = doc.data();
+        return {id: doc.id, ...gift, draft: currentDraft(gift) ?? ""};
+      }), methods,
         feeds: feeds(), importReady: Boolean(secret && secret.length >= 32), emailReady: Boolean(process.env.RESEND_API_KEY)});
     }
     if (req.method !== "POST") throw fail(405, "Method not allowed.");
