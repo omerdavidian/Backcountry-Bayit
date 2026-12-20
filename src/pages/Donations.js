@@ -3,11 +3,11 @@ import {Alert, Button, Form, Modal} from "react-bootstrap";
 import {FaBell, FaChevronRight, FaDownload, FaPlus, FaSync} from "react-icons/fa";
 import Papa from "papaparse";
 import {authorizedFetch} from "../utils/apiClient";
+import {columns, sheetColumns, importRows} from "../utils/donationCsv";
 import "./Donations.css";
 
 const format = cents => (cents / 100).toLocaleString("en-US", {style: "currency", currency: "USD"});
 const today = () => new Date().toLocaleDateString("en-CA", {timeZone: "America/Denver"});
-const columns = ["date", "amount", "method", "reference", "name", "email", "campaign", "notes"];
 const statuses = ["Review", "Received", "Refunded", "Voided"];
 const waiting = gift => gift.status === "Received" && gift.mail === "Draft";
 const label = gift => waiting(gift) ? (gift.email ? "Review letter" : "Needs email") :
@@ -31,16 +31,6 @@ function download(rows) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-function importRows(text) {
-  const parsed = Papa.parse(text, {header: true, delimiter: ",", skipEmptyLines: "greedy",
-    transformHeader: key => key.trim().toLowerCase()});
-  if (parsed.errors.length || !parsed.data.length || parsed.data.length > 100 ||
-    !columns.slice(0,4).every(key => parsed.meta.fields.includes(key))) {
-    throw new Error("Use the template with 1–100 rows, including a reference for each gift.");
-  }
-  return parsed.data.map(row => Object.fromEntries(columns.map(key => [key, row[key]?.trim() || ""])));
-}
-
 export default function Donations() {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -55,6 +45,8 @@ export default function Donations() {
   const [original, setOriginal] = useState(null);
   const [form, setForm] = useState({});
   const [batch, setBatch] = useState([]);
+  const [excluded, setExcluded] = useState(0);
+  const [sheetView, setSheetView] = useState(false);
   const [alerts, setAlerts] = useState(() => localStorage.getItem("gift-alerts") !== "off");
 
   useEffect(() => {
@@ -87,7 +79,7 @@ export default function Donations() {
   const visible = gifts.filter(g =>
     (!year || g.date.startsWith(year)) && (!method || g.method === method) &&
     (!filter || (filter === "Letters" ? waiting(g) : filter === g.status || filter === g.mail)) &&
-    [g.name, g.email, g.campaign, g.reference, g.source].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+    [g.name, g.email, g.campaign, g.reference, g.source, g.sheet?.organization, g.sheet?.submittedBy].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const received = visible.filter(g => g.status === "Received");
   const total = received.reduce((sum, g) => sum + g.cents, 0);
   const history = form.email ? gifts.filter(g => g.email && g.email === form.email.toLowerCase() && g.status === "Received") : [];
@@ -96,6 +88,7 @@ export default function Donations() {
     setError("");
     setNotice("");
     setBatch([]);
+    setExcluded(0);
     const initial = gift ? {...gift, amount: (gift.cents / 100).toFixed(2)} :
       {date: today(), requestId: window.crypto.randomUUID(), method: "Zelle"};
     setOriginal(initial);
@@ -178,10 +171,22 @@ export default function Donations() {
           <Button disabled={!visible.length} variant="light" onClick={() => download(visible.map(g => ({
             date: g.date, amount: (g.cents / 100).toFixed(2), method: g.method, reference: g.reference,
             name: g.name, email: g.email, campaign: g.campaign, status: g.status, source: g.source, letter: g.mail,
+            ...Object.fromEntries(Object.entries(sheetColumns).map(([key, title]) => ["Sheet " + title, g.sheet?.[key] || ""])),
           })))}><FaDownload /> CSV</Button>
         </div>
         {!visible.length && <p className="p-4 text-center">{gifts.length ? "No matching donations." : "Record your first gift or import a CSV to begin."}</p>}
-        {visible.map(g => <button className="gift-entry" key={g.id} onClick={() => open("Donation details", g)}>
+        {gifts.some(g => g.sheet) && <Form.Check className="mx-3 mb-3" id="sheet-columns" type="switch"
+          label="Show Google Sheet columns" checked={sheetView} onChange={e => setSheetView(e.target.checked)} />}
+        {sheetView && visible.length > 0 && <div className="table-responsive" tabIndex={0} aria-label="Donation sheet columns">
+          <table className="table"><thead><tr>{["Date", "Amount", ...Object.values(sheetColumns), "Ledger status", "Details"].map(title =>
+            <th key={title} scope="col">{title}</th>)}</tr></thead>
+            <tbody>{visible.map(g => <tr key={g.id}><td>{g.date}</td><td>{format(g.cents)}</td>
+              {Object.keys(sheetColumns).map(key => <td key={key}>{g.sheet?.[key] || "—"}</td>)}
+              <td>{g.status}</td><td><Button size="sm" variant="outline-primary" onClick={() => open("Donation details", g)}>View</Button></td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+        {!sheetView && visible.map(g => <button className="gift-entry" key={g.id} onClick={() => open("Donation details", g)}>
           <span><strong>{g.name || g.email || "Unnamed donor"}</strong><small>{g.campaign || g.source}</small></span>
           <span>{g.method}<small>{g.date}</small></span>
           <strong>{format(g.cents)}</strong><span className="gift-state" data-state={label(g)}>{label(g)}</span><FaChevronRight />
@@ -209,6 +214,11 @@ export default function Donations() {
                 {statuses.map(s => <option key={s}>{s}</option>)}</Form.Select></Form.Group>}
             {field("notes", "Private notes", "text", {maxLength: 2000})}
           </div>
+          {form.sheet && <details className="mt-3" open>
+            <summary>Google Sheet details</summary>
+            <dl className="gift-fields mt-2">{Object.entries(sheetColumns).map(([key, title]) =>
+              <div key={key}><dt>{title}</dt><dd>{form.sheet[key] || "—"}</dd></div>)}</dl>
+          </details>}
           {history.length > 0 && <p className="mt-3">Giving history for this email · {history.length} gifts · {format(history.reduce((s,g) => s + g.cents, 0))}</p>}
           {form.id ? <div className="mt-3">
             <p>{form.source} · {form.mail}{form.submittedAt && " · " + new Date(form.submittedAt).toLocaleString()}</p>
@@ -238,14 +248,19 @@ export default function Donations() {
             <p>For a trusted integration, configure DONATION_IMPORT_KEY with a random secret of at least 32 characters. POST JSON to /api/donations with the X-Donation-Key header and a rows array using the CSV fields.</p>
           </details>
           <h5>Import donations</h5>
-          <p>Use YYYY-MM-DD, positive USD amounts and one transaction reference per payment method and gift. Include only individual gifts, excluding transfers and processor payouts.</p>
+          <p>Upload the original Donors and Grants CSV or use the donation template. Sheet imports include received gifts and grants and skip item sales.</p>
           <p>{data.methods.join(" · ")}</p>
           <Button variant="outline-primary" onClick={() => download([columns])}>Download template</Button>
           <Form.Control className="my-3" type="file" accept=".csv" aria-label="Donation CSV" onChange={async e => {
-            setBatch([]); setError("");
-            try { setBatch(importRows(await e.target.files[0].text())); } catch (err) { setError(err.message); }
+            setBatch([]); setExcluded(0); setError("");
+            if (!e.target.files[0]) return;
+            try {
+              const result = importRows(await e.target.files[0].text());
+              setBatch(result.rows);
+              setExcluded(result.skipped);
+            } catch (err) { setError(err.message); }
           }} />
-          {batch.length > 0 && <p>{batch.length} rows ready for review</p>}
+          {batch.length > 0 && <p>{batch.length} gifts ready for review{excluded > 0 && " · " + excluded + " other rows skipped"}</p>}
         </>}
       </Modal.Body>
       <Modal.Footer>
