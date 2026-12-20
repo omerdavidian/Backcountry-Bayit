@@ -22,9 +22,9 @@ function letterText(gift) {
   return [gift.draft, ...sections].join("\n\n");
 }
 
-function annualDonorGroups(gifts, year) {
+function annualDonorGroups(gifts, year, {overCents = 0} = {}) {
   if (!/^\d{4}$/.test(year)) return [];
-  const received = gifts.filter(gift => gift.status === "Received" && gift.date.slice(0, 4) === year);
+  const received = gifts.filter(gift => gift.status === "Received" && gift.date.slice(0, 4) === year && gift.cents > overCents);
   const normalized = value => (value || "").trim().replace(/\s+/g, " ").toLowerCase();
   const profilesByEmail = new Map();
   for (const gift of received) {
