@@ -31,6 +31,8 @@ function Privacy() {
     <button type="button" className="btn btn-outline-primary" onClick={forget}>Clear saved RSVP details</button>
     <p role="status">{result}</p>
     <p>You can also clear or block site data in your browser. This may sign you out. Browser autofill has its own settings.</p>
+    <h2>Donations</h2>
+    <p>Administrators record donor names, email addresses, gift amounts, dates, payment methods, references and campaigns for bookkeeping and thank-you letters. These details may come from payment providers or bank records. Gifts do not enroll you in community emails. Financial records may need to be retained for reporting.</p>
     <h2>Providers and retention</h2>
     <p>Google Firebase stores records and handles authentication. Resend delivers emails. Google Calendar provides event listings. External services such as OneTable, PayPal and Venmo handle information you give them under their own policies.</p>
     <p>RSVPs may remain on past event lists. Expiring a link does not erase the underlying registration or request. We also keep email delivery, consent and administrative records. Contact us to request deletion. Some records may need to remain for legal obligations, security or opt-outs.</p>

@@ -4,6 +4,7 @@ const admin = require("firebase-admin");
 const {applyCors, requireManager} = require("./_auth");
 
 module.exports = async function handler(req, res) {
+  if (req.query?.donations === "1") return require("./_donations")(req, res);
   if (req.query?.crm === "1") return require("./_crm")(req, res);
 
   // Restrictive CORS (only allow-listed origins)

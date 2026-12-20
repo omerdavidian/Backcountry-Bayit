@@ -7,6 +7,8 @@ import {collection, getDocs, deleteDoc, doc} from "firebase/firestore";
 import {db} from "../config/firebase";
 import {FaPlus, FaEdit, FaTrash, FaCalendarAlt, FaSignOutAlt, FaSort, FaSortUp, FaSortDown, FaUserPlus, FaUsers, FaDownload, FaEnvelope, FaLock, FaRedoAlt, FaUserSlash, FaBars, FaChevronRight, FaGlobe} from "react-icons/fa";
 import "./AdminDashboard.css";
+import Donations from "./Donations";
+import {FaHandHoldingHeart} from "react-icons/fa";
 import CommunityCRM from "./CommunityCRM";
 import DashboardPassword from "../components/DashboardPassword";
 import EventFormFields from "../components/EventFormFields";
@@ -55,6 +57,7 @@ function Admin({managerView = false}) {
   const fullName = currentUser?.displayName?.trim();
   const navigate = useNavigate();
   const location = useLocation();
+  const [donationCount, setDonationCount] = useState(0);
   const [activeTab, setActiveTab] = useState(() => {
     return canManageUsers ? sessionStorage.getItem("adminActiveTab") || "events" : "events";
   });
@@ -66,6 +69,25 @@ function Admin({managerView = false}) {
   const [users, setUsers] = useState([]);
   const [events, setEvents] = useState([]);
   const [rsvps, setRSVPs] = useState([]);
+  useEffect(() => {
+    if (!canManageUsers || activeTab === "donations" || localStorage.getItem("gift-alerts") === "off") {
+      setDonationCount(0);
+      return;
+    }
+    let active = true;
+    async function checkGifts() {
+      try {
+        const response = await authorizedFetch("/api/donations?summary=1");
+        if (!response.ok) return;
+        const result = await response.json();
+        if (active) setDonationCount(result.pending || 0);
+      } catch { /* The ledger reports connection errors when opened. */ }
+    }
+    checkGifts();
+    const timer = setInterval(checkGifts, 300000);
+    return () => {active = false; clearInterval(timer);};
+  }, [canManageUsers, activeTab]);
+
   const [showEventModal, setShowEventModal] = useState(false);
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [selectedEventForEmail, setSelectedEventForEmail] = useState(null);
@@ -785,13 +807,14 @@ function Admin({managerView = false}) {
             <nav className="dashboard-menu" aria-label="Dashboard sections">
               {[
                 ["events", "Events", FaCalendarAlt],
-                ...(canManageUsers ? [["users", "Users", FaUsers], ["crm", "Community CRM", FaEnvelope]] : []),
+                ...(canManageUsers ? [["users", "Users", FaUsers], ["crm", "Community CRM", FaEnvelope], ["donations", "Donations", FaHandHoldingHeart]] : []),
                 ["account", "Account & security", FaLock],
               ].map(([section, label, Icon]) => (
                 <button key={section} type="button" className="dashboard-menu-item"
                   aria-current={activeTab === section ? "page" : undefined}
                   onClick={() => {setActiveTab(section); setMenuOpen(false);}}>
                   <Icon aria-hidden="true" /> <span>{label}</span>
+                  {section === "donations" && donationCount > 0 && <span className="badge bg-warning text-dark" title="Gifts awaiting review">{donationCount}</span>}
                 </button>
               ))}
               {phoneLayout && <button type="button" className="dashboard-menu-item" onClick={() => navigate("/")}>
@@ -832,6 +855,7 @@ function Admin({managerView = false}) {
 
           </div>
           <div className="dashboard-content">
+        {canManageUsers && activeTab === "donations" && <Donations />}
         {canManageUsers && activeTab === "crm" && <CommunityCRM />}
         {activeTab === "account" && <DashboardPassword user={currentUser} />}
 

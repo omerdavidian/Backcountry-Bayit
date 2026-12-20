@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/api/donations", "destination": "/api/send-bulk-email?donations=1" },
     { "source": "/api/crm", "destination": "/api/send-bulk-email?crm=1" },
     { "source": "/:page(about|events|privacy|terms|newsletter|donate|contact|login|reset-password|admin|manager|zelle)", "destination": "/index.html" },
     { "source": "/manager/profile", "destination": "/index.html" },
