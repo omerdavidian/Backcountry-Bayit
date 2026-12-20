@@ -54,3 +54,17 @@
 .gift-sort-button:hover {text-decoration: underline}
 .gift-sort-button:focus-visible {outline: 2px solid currentColor; outline-offset: 3px}
 .gift-sort-button span {flex-shrink: 0}
+.gift-batch-controls .form-select {width: auto}
+.gift-batch-controls .form-control {flex: 1 1 12rem}
+.gift-batch-donor {border-top: 1px solid #dce5ee; padding: .7rem 0}
+.gift-batch-donor legend {float: none; margin-bottom: .3rem}
+.gift-letter-batch .gift-letter-page + .gift-letter-page {border-top: 1px solid #a8b8c5; margin-top: 2rem; padding-top: 2rem}
+@media print {
+  .gift-batch-controls {display: none !important}
+  .gift-letter-batch .gift-letter-page + .gift-letter-page {
+    break-before: page;
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+}
