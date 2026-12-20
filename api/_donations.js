@@ -15,6 +15,9 @@ function clean(value, max = 180) {
   return value.trim();
 }
 
+const sheetFields = ["firstName", "lastName", "organization", "type", "extra", "fees", "percent", "net",
+  "status", "payment", "submittedBy", "contact", "deductionNote"];
+
 function details(input) {
   const date = clean(input.date);
   const amount = String(input.amount);
@@ -27,7 +30,8 @@ function details(input) {
   }
   if (email && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) throw fail(400, "Enter one valid donor email.");
   return {date, cents, method: input.method, reference: clean(input.reference), email,
-    name: clean(input.name), campaign: clean(input.campaign), notes: clean(input.notes, 2000)};
+    name: clean(input.name), campaign: clean(input.campaign), notes: clean(input.notes, 2000),
+    ...(input.sheet && {sheet: Object.fromEntries(sheetFields.map(key => [key, clean(input.sheet[key], 2000)]))})};
 }
 
 function letter(gift) {
@@ -57,13 +61,16 @@ async function insert(db, rows, source, uid) {
         if (snap.get("cents") !== gift.cents || snap.get("date") !== gift.date) {
           throw fail(409, "An existing reference has a different date or amount. Review before importing.");
         }
+        if (gift.sheet && !snap.get("sheet")) tx.update(snap.ref, {sheet: gift.sheet});
         continue;
       }
-      tx.create(snap.ref, {...gift, source, createdBy: uid, createdAt: new Date().toISOString(),
+      tx.create(snap.ref, {...gift, source: gift.sheet ? "BCB Central" : source, createdBy: uid, createdAt: new Date().toISOString(),
         status: source === "Manual" ? "Received" : "Review", version: 1, draft: letter(gift), mail: "Draft"});
       added++;
     }
-    return {added, skipped: refs.length - added};
+    return {added, skipped: refs.length - added, ...(gifts.size && [...gifts.values()].every(g => g.sheet) && {
+      verified: refs.length, grossCents: [...gifts.values()].reduce((total, gift) => total + gift.cents, 0),
+    })};
   });
 }
 
