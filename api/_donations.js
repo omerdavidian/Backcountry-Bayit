@@ -129,6 +129,27 @@ async function change(db, body, uid) {
   return {sent: true};
 }
 
+async function receiveCentralBatch(db) {
+  return db.runTransaction(async tx => {
+    const snapshot = await tx.get(db.collection("donations").where("source", "==", "BCB Central"));
+    const gifts = snapshot.docs.filter(doc => /^BCB-Central Donors and Grants row \d+$/.test(doc.get("reference")) &&
+      doc.get("sheet")?.status === "Received");
+    const grossCents = gifts.reduce((total, doc) => total + doc.get("cents"), 0);
+    if (gifts.length !== 28 || grossCents !== 2983660 ||
+        gifts.some(doc => !["Review", "Received"].includes(doc.get("status")))) {
+      throw fail(409, "The BCB Central batch does not match the 28 reviewed gifts.");
+    }
+    let updated = 0;
+    for (const doc of gifts) {
+      if (doc.get("status") === "Received") continue;
+      tx.update(doc.ref, {status: "Received", version: doc.get("version") + 1,
+        updatedAt: new Date().toISOString(), updatedBy: "BCB Central batch reconciliation"});
+      updated++;
+    }
+    return {updated, received: gifts.length, grossCents};
+  });
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
@@ -136,7 +157,9 @@ module.exports = async (req, res) => {
     const secret = process.env.DONATION_IMPORT_KEY;
     if (req.method === "POST" && req.headers["x-donation-key"]) {
       if (!secret || secret.length < 32 || !timingSafeEqual(digest(secret), digest(String(req.headers["x-donation-key"])))) throw fail(401, "Invalid import key.");
-      return res.json(await insert(initAdmin().firestore(), body.rows, "API", "integration"));
+      const db = initAdmin().firestore();
+      if (body.action === "receiveCentralBatch") return res.json(await receiveCentralBatch(db));
+      return res.json(await insert(db, body.rows, "API", "integration"));
     }
     const {admin, decoded} = await requireAdmin(req);
     const db = admin.firestore();

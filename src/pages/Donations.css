@@ -32,11 +32,22 @@
   .gift-summary {gap: .5rem}
   .gift-tools .btn {flex: 1; font-size: .9rem}
 }
+.gift-letter-page {font: 1rem/1.55 Georgia, serif; color: #17304b; overflow-wrap: anywhere}
+.gift-letterhead {display: flex; align-items: center; gap: 1rem; border-bottom: 1px solid #a8b8c5; padding-bottom: 1rem; margin-bottom: 1.4rem}
+.gift-letterhead strong {font-size: 1.35rem}
+.gift-letter-page h2 {font-size: 1.5rem}
+.gift-letter-details {display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem 1rem; margin-block: 1rem 1.4rem}
+.gift-letter-details dd {margin: 0}
+.gift-letter-message {white-space: pre-wrap}
 @media print {
+  @page {size: letter; margin: 0.75in}
   body:has(.gift-letter) > :not(.gift-letter),
-  .gift-letter :is(.modal-header, .modal-footer, .btn, .alert, .modal-body > p:first-of-type, h5) {display: none !important}
+  .gift-letter :is(.modal-header, .modal-footer, .btn, .alert) {display: none !important}
+  body:has(.gift-letter) {overflow: visible !important; padding: 0 !important; background: white}
   .gift-letter, .gift-letter :is(.modal-dialog, .modal-content, .modal-body) {
-    position: static; overflow: visible; max-height: none; height: auto; border: none; margin: 0; width: 100%; max-width: none
+    display: block !important; position: static; overflow: visible !important; max-height: none; height: auto;
+    border: none; margin: 0; padding: 0 !important; width: 100%; max-width: none; transform: none !important
   }
-  .gift-letter .modal-body::before {content: "Backcountry Bayit"; display: block; font-size: 24pt; font-weight: 700; margin-bottom: 2rem}
+  .gift-letterhead, .gift-letter-details {break-inside: avoid}
+  .gift-letter-page {color: #162635; font-size: 11pt}
 }

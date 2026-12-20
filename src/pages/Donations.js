@@ -46,7 +46,7 @@ export default function Donations() {
   const [form, setForm] = useState({});
   const [batch, setBatch] = useState([]);
   const [excluded, setExcluded] = useState(0);
-  const [sheetView, setSheetView] = useState(false);
+  const [sheetView, setSheetView] = useState(true);
   const [alerts, setAlerts] = useState(() => localStorage.getItem("gift-alerts") !== "off");
 
   useEffect(() => {
@@ -177,7 +177,7 @@ export default function Donations() {
         {!visible.length && <p className="p-4 text-center">{gifts.length ? "No matching donations." : "Record your first gift or import a CSV to begin."}</p>}
         {gifts.some(g => g.sheet) && <Form.Check className="mx-3 mb-3" id="sheet-columns" type="switch"
           label="Show Google Sheet columns" checked={sheetView} onChange={e => setSheetView(e.target.checked)} />}
-        {sheetView && visible.length > 0 && <div className="table-responsive" tabIndex={0} aria-label="Donation sheet columns">
+        {sheetView && gifts.some(g => g.sheet) && visible.length > 0 && <div className="table-responsive" tabIndex={0} aria-label="Donation sheet columns">
           <table className="table"><thead><tr>{["Date", "Amount", ...Object.values(sheetColumns), "Ledger status", "Details"].map(title =>
             <th key={title} scope="col">{title}</th>)}</tr></thead>
             <tbody>{visible.map(g => <tr key={g.id}><td>{g.date}</td><td>{format(g.cents)}</td>
@@ -186,7 +186,7 @@ export default function Donations() {
             </tr>)}</tbody>
           </table>
         </div>}
-        {!sheetView && visible.map(g => <button className="gift-entry" key={g.id} onClick={() => open("Donation details", g)}>
+        {(!sheetView || !gifts.some(g => g.sheet)) && visible.map(g => <button className="gift-entry" key={g.id} onClick={() => open("Donation details", g)}>
           <span><strong>{g.name || g.email || "Unnamed donor"}</strong><small>{g.campaign || g.source}</small></span>
           <span>{g.method}<small>{g.date}</small></span>
           <strong>{format(g.cents)}</strong><span className="gift-state" data-state={label(g)}>{label(g)}</span><FaChevronRight />
@@ -228,10 +228,22 @@ export default function Donations() {
           </div> : <p className="mt-3">Saving creates a thank-you draft for your review.</p>}
         </Form>}
         {dialog === "Approve thank-you" && <>
-          <p>To <strong>{form.email || form.name || "Unnamed donor"}</strong> · {format(form.cents)} · {form.date}</p>
-          <h5>Thank you for supporting Backcountry Bayit</h5>
-          <p style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>{form.draft}</p>
-          <small>Backcountry Bayit · PO Box 4531, Frisco, CO 80443 · EIN 93-4269107</small>
+          <article className="gift-letter-page">
+            <header className="gift-letterhead">
+              <img src="/logo192.png" alt="Backcountry Bayit logo" width="68" height="68" />
+              <div><strong>Backcountry Bayit</strong><div>PO Box 4531, Frisco, CO 80443</div>
+                <div>info@bcbayit.org · backcountrybayit.com</div><div>EIN 93-4269107</div></div>
+            </header>
+            <h2>Thank you for your gift</h2>
+            <dl className="gift-letter-details">
+              <dt>Donor</dt><dd>{form.name || form.email || "Anonymous donor"}{form.name && form.email && <><br />{form.email}</>}</dd>
+              <dt>Gift date</dt><dd>{form.date}</dd>
+              <dt>Gift amount</dt><dd>{format(form.cents)} USD</dd>
+              {form.method && <><dt>Payment method</dt><dd>{form.sheet?.payment || form.method}</dd></>}
+              {form.campaign && <><dt>Campaign</dt><dd>{form.campaign}</dd></>}
+            </dl>
+            <p className="gift-letter-message">{form.draft}</p>
+          </article>
           <Button className="d-block mt-3" variant="link" onClick={() => setDialog("Donation details")}>Back to edit</Button>
         </>}
         {dialog === "Imports & alerts" && data && <>
@@ -265,19 +277,19 @@ export default function Donations() {
       </Modal.Body>
       <Modal.Footer>
         {editing && <>
-          {form.id && waiting(form) &&
+          {form.id && form.draft &&
             <Button variant="outline-primary" disabled={busy || form !== original}
-              onClick={() => setDialog("Approve thank-you")}>Review &amp; approve</Button>}
+              onClick={() => setDialog("Approve thank-you")}>Review thank-you letter</Button>}
           <Button disabled={busy || ["Sending","Unconfirmed"].includes(form.mail)} type="submit" form="gift-form">Save donation</Button>
         </>}
         {dialog === "Approve thank-you" && <>
-          <Button variant="light" onClick={() => window.print()}>Print letter</Button>
-          <Button variant="outline-primary" disabled={busy} onClick={() => {
+          <Button variant="light" onClick={() => window.print()}>Save as PDF / Print</Button>
+          <Button variant="outline-primary" disabled={busy || !waiting(form)} onClick={() => {
             if (window.confirm("Confirm you mailed this letter separately? This closes the draft.")) {
               run({action:"mailed", id:form.id, version:form.version, approved:true});
             }
           }}>Mark as mailed</Button>
-          {form.email && data.emailReady && <Button disabled={busy} onClick={() => run({action:"approve", id:form.id, version:form.version, approved:true})}>Approve &amp; send</Button>}
+          {waiting(form) && form.email && data.emailReady && <Button disabled={busy} onClick={() => run({action:"approve", id:form.id, version:form.version, approved:true})}>Approve &amp; send</Button>}
         </>}
         {dialog === "Imports & alerts" && <Button disabled={busy || !batch.length} onClick={() => run({action:"import", rows:batch})}>Import for review</Button>}
       </Modal.Footer>
