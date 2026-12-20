@@ -114,7 +114,13 @@
 @media (min-width: 901px) {
   .dashboard-shell {row-gap: 0}
   .dashboard-intro {grid-area: 1 / 2}
-  .dashboard-sidebar {grid-area: 2 / 1}
+  .dashboard-sidebar {
+    grid-area: 2 / 1;
+    position: sticky;
+    top: 5.5rem;
+    max-height: calc(100dvh - 6.5rem);
+    overflow-y: auto;
+  }
   .dashboard-content {grid-area: 2 / 2}
 }
 .dashboard-security {max-width: 38rem}

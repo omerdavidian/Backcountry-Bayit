@@ -333,6 +333,9 @@ body {
 .admin-page {
   overflow-x: hidden;
 }
+@media (min-width: 901px) {
+  .admin-page {overflow-x: clip}
+}
 
 .admin-page td,
 .admin-page th,
