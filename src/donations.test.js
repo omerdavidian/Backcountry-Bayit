@@ -120,3 +120,18 @@ test('annual donor letters list received donations by date, total once and retai
   expect(formal.canAcknowledge).toBe(true);
   expect(formal.body).toContain('No goods or services were provided.');
 });
+
+test('annual export automatically combines only donations strictly over $250 for the selected year', () => {
+  const {annualDonorGroups} = require('./utils/donationLetter');
+  const gift = {donorId:'linked', name:'Test Donor',date:'2026-09-01',status:'Received',cents:25001};
+  const [summary] = annualDonorGroups([
+    {...gift,id:'one'},
+    {...gift,id:'two',date:'2026-01-01',cents:50000},
+    {...gift,id:'exact',cents:25000},
+    {...gift,id:'under',cents:24999},
+    {...gift,id:'prior',date:'2025-09-01'},
+    {...gift,id:'pending',status:'Review'},
+  ], '2026', {overCents:25000});
+  expect(summary.donations.map(item => item.id)).toEqual(['two','one']);
+  expect(summary.cents).toBe(75001);
+});
