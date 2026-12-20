@@ -166,9 +166,9 @@ async function change(db, body, uid) {
     result = await new Resend(process.env.RESEND_API_KEY).emails.send({
       from: "Backcountry Bayit <noreply@bcbayit.org>", replyTo: "info@bcbayit.org", to: gift.email,
       subject: gift.cents >= 25000 ? "Backcountry Bayit contribution acknowledgment" : "Thank you for supporting Backcountry Bayit",
-      ...emailLayout({category: "Donor appreciation", heading: gift.cents >= 25000 ? "Charitable contribution acknowledgment" : "Thank you for your gift",
+      ...emailLayout({category: "Donor appreciation", heading: gift.cents >= 25000 ? "Charitable contribution acknowledgment" : "Thank you for your donation",
         paragraphs: letterText(gift).split(/\n\n+/),
-        details: gift.cents >= 25000 ? [["Donor", gift.name], ["Gift date", gift.date], ["Cash contribution", money(gift.cents) + " USD"]] : [],
+        details: gift.cents >= 25000 ? [["Donor", gift.name], ["Donation date", gift.date], ["Cash contribution", money(gift.cents) + " USD"]] : [],
         note: "Backcountry Bayit · PO Box 4531, Frisco, CO 80443 · EIN 93-4269107"}),
     }, {idempotencyKey: "thanks/" + ref.id + "/" + gift.version});
   } catch {

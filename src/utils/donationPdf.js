@@ -12,7 +12,7 @@ export async function saveDonationLetters(gifts) {
   gifts.forEach((gift, index) => {
     if (index > 0) pdf.addPage();
     const official = gift.cents >= 25000;
-    const draft = gift.status !== "Received" || (official && (!gift.name?.trim() || !gift.goodsStatement?.trim()));
+    const incomplete = gift.status !== "Received" || (official && (!gift.name?.trim() || !gift.goodsStatement?.trim()));
     let y;
     const header = () => {
       pdf.addImage(logo, "PNG", margin, margin, 48, 48);
@@ -23,12 +23,6 @@ export async function saveDonationLetters(gifts) {
       pdf.text(["PO Box 4531, Frisco, CO 80443", "info@bcbayit.org | backcountrybayit.com", "EIN 93-4269107"], margin + 60, 83);
       pdf.setDrawColor("#a8b8c5").line(margin, 122, 558, 122);
       y = 148;
-      if (draft) {
-        pdf.setTextColor("#9b3028").setFont("times", "bold");
-        pdf.text("DRAFT - NOT AN OFFICIAL ACKNOWLEDGMENT", margin, y);
-        pdf.setTextColor("#17304b");
-        y += 22;
-      }
     };
     const write = (text, size = 12, style = "normal") => {
       pdf.setFont("times", style).setFontSize(size);
@@ -43,13 +37,13 @@ export async function saveDonationLetters(gifts) {
       }
     };
     header();
-    write(official && !draft ? "Charitable contribution acknowledgment" : "Thank you for your gift", 19, "bold");
+    write(official && !incomplete ? "Charitable contribution acknowledgment" : "Thank you for your donation", 19, "bold");
     y += 8;
     const amount = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"}).format(gift.cents / 100);
     write([
       "Donor: " + (gift.name || gift.email || "Anonymous donor"), gift.address,
-      gift.name && gift.email, "Gift date: " + gift.date, "Gift amount: " + amount + " USD",
-      gift.method && "Payment method: " + gift.method, gift.campaign && "Campaign: " + gift.campaign,
+      gift.name && gift.email, "Donation date: " + gift.date, "Donation amount: " + amount + " USD",
+      gift.campaign && "Campaign: " + gift.campaign,
     ].filter(Boolean).join("\n"));
     y += 10;
     write(letterText(gift));
