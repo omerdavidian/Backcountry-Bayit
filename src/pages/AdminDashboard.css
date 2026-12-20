@@ -6,7 +6,7 @@
   padding-block: clamp(1rem, 3vw, 2.75rem);
   color: var(--dashboard-ink);
 }
-.admin-page > .container-fluid {max-width: 1440px; padding-inline: clamp(1rem, 3vw, 3rem)}
+.admin-page > .container-fluid {max-width: none; padding-inline: clamp(1rem, 3vw, 3rem)}
 .admin-page-header {
   border-bottom: 1px solid var(--dashboard-line);
   margin-bottom: 1.5rem;
