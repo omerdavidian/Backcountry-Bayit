@@ -34,6 +34,28 @@ function canPrintLetter(gift) {
     (gift.cents < 25000 || Boolean(gift.name?.trim() && gift.goodsStatement?.trim()));
 }
 
+const hasLetter = gift => gift.status === "Received" && Boolean(gift.draft?.trim());
+
+function DownloadLetters({letters, children}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return <>
+    <Button disabled={busy || !letters.length} onClick={async () => {
+      setBusy(true);
+      setError("");
+      try {
+        const {saveDonationLetters} = await import("../utils/donationPdf");
+        await saveDonationLetters(letters);
+      } catch (e) {
+        setError(e.message || "Could not download the PDF.");
+      } finally {
+        setBusy(false);
+      }
+    }}>{busy ? "Preparing PDF…" : children}</Button>
+    {error && <Alert className="mb-0" variant="danger">{error}</Alert>}
+  </>;
+}
+
 function DonationLetter({gift}) {
   const official = gift.cents >= 25000;
   return (
@@ -43,7 +65,8 @@ function DonationLetter({gift}) {
       <div><strong>Backcountry Bayit</strong><div>PO Box 4531, Frisco, CO 80443</div>
         <div>info@bcbayit.org · backcountrybayit.com</div><div>EIN 93-4269107</div></div>
     </header>
-    <h2>{official ? "Charitable contribution acknowledgment" : "Thank you for your gift"}</h2>
+    {!canPrintLetter(gift) && <p className="fw-bold text-danger">Draft · not an official acknowledgment</p>}
+    <h2>{official && canPrintLetter(gift) ? "Charitable contribution acknowledgment" : "Thank you for your gift"}</h2>
     <dl className="gift-letter-details">
       <dt>Donor</dt><dd>{gift.name || gift.email || "Anonymous donor"}{gift.name && gift.email && <><br />{gift.email}</>}{gift.address && <><br /><span style={{whiteSpace: "pre-line"}}>{gift.address}</span></>}</dd>
       <dt>Gift date</dt><dd>{gift.date}</dd>
@@ -57,14 +80,14 @@ function DonationLetter({gift}) {
   );
 }
 
-function BatchLetters({gifts, initialYear}) {
+function BatchLetters({gifts, initialYear, initialSelection}) {
   const [year, setYear] = useState(initialYear);
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState(new Set());
+  const [selected, setSelected] = useState(() => new Set(initialSelection));
   const [preview, setPreview] = useState(false);
   const years = [...new Set(gifts.map(gift => gift.date.slice(0, 4)))].sort().reverse();
   const matching = gifts.filter(gift => gift.status === "Received" && (!year || gift.date.startsWith(year)));
-  const ready = matching.filter(canPrintLetter);
+  const ready = matching.filter(hasLetter);
   const letters = ready.filter(gift => selected.has(gift.id));
   const groups = new Map();
   for (const gift of matching) {
@@ -82,13 +105,13 @@ function BatchLetters({gifts, initialYear}) {
   return <>
     <div className="gift-batch-controls">
       {preview ? <>
-        <p role="status">{letters.length} {letters.length === 1 ? "letter" : "letters"} ready to export. Choose Save as PDF in the print dialog.</p>
+        <p role="status">{letters.length} {letters.length === 1 ? "letter" : "letters"} ready to export. Incomplete acknowledgments are marked as drafts.</p>
         <div className="d-flex flex-wrap gap-2 mb-3">
           <Button variant="outline-secondary" onClick={() => setPreview(false)}>Back to selection</Button>
-          <Button onClick={() => window.print()}>Save PDF / Print batch</Button>
+          <DownloadLetters letters={letters}>Download batch PDF</DownloadLetters>
         </div>
       </> : <>
-        <p>Export one letter per selected gift. Gifts of $250 or more need a donor name and a saved goods or services statement.</p>
+        <p>Export one letter per selected gift. Gifts of $250 or more without a donor name or goods or services statement export as drafts.</p>
         <div className="gift-tools mb-3">
           <Form.Select aria-label="Letter year" value={year} onChange={e => {
             setYear(e.target.value);
@@ -101,25 +124,25 @@ function BatchLetters({gifts, initialYear}) {
         </div>
         <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
           <Button size="sm" variant="outline-primary" disabled={!ready.length} onClick={() => setSelected(new Set(ready.map(gift => gift.id)))}>
-            Select all ready in {year || "all years"}
+            Select all letters in {year || "all years"}
           </Button>
           <Button size="sm" variant="outline-secondary" disabled={!letters.length} onClick={() => setSelected(new Set())}>Clear selection</Button>
-          <span role="status">{letters.length} selected · {matching.length - ready.length} need attention</span>
+          <span role="status">{letters.length} selected · {matching.filter(gift => !canPrintLetter(gift)).length} incomplete</span>
         </div>
         {!matching.length && <p>No received gifts for this period.</p>}
         {[...groups].filter(([, rows]) => rows.some(gift => [gift.name, gift.email].join(" ").toLowerCase().includes(search)))
           .map(([identity, rows]) => {
-            const eligible = rows.filter(canPrintLetter);
+            const eligible = rows.filter(hasLetter);
             const donor = rows[0].name || rows[0].email || "Unnamed donor";
             return <fieldset key={identity} className="gift-batch-donor">
               <legend className="h6">{donor}</legend>
               {rows.length > 1 && <Form.Check label="Select this donor’s ready gifts" disabled={!eligible.length}
                 checked={Boolean(eligible.length) && eligible.every(gift => selected.has(gift.id))}
                 onChange={e => changeSelection(eligible, e.target.checked)} />}
-              {rows.map(gift => <Form.Check key={gift.id} id={"batch-gift-" + gift.id} disabled={!canPrintLetter(gift)}
+              {rows.map(gift => <Form.Check key={gift.id} id={"batch-gift-" + gift.id} disabled={!hasLetter(gift)}
                 checked={selected.has(gift.id)} onChange={e => changeSelection([gift], e.target.checked)}
                 label={gift.date + " · " + format(gift.cents) +
-                  (!canPrintLetter(gift) ? (!gift.draft?.trim() ? " · Missing letter draft" : " · Complete acknowledgment details") : "")} />)}
+                  (!canPrintLetter(gift) ? (!gift.draft?.trim() ? " · Missing letter draft" : " · Draft acknowledgment") : "")} />)}
             </fieldset>;
           })}
         <Button className="mt-3" disabled={!letters.length} onClick={() => setPreview(true)}>Preview selected letters</Button>
@@ -146,6 +169,8 @@ export default function Donations() {
   const [batch, setBatch] = useState([]);
   const [excluded, setExcluded] = useState(0);
   const [summaryYear, setSummaryYear] = useState("");
+  const [letterSelection, setLetterSelection] = useState(new Set());
+  const [draftsOnly, setDraftsOnly] = useState(false);
   const [alerts, setAlerts] = useState(() => localStorage.getItem("gift-alerts") !== "off");
 
   useEffect(() => {
@@ -240,6 +265,15 @@ export default function Donations() {
 
   const official = form.cents >= 25000;
   const letterReady = canPrintLetter(form);
+  const tableLetters = visible.filter(hasLetter);
+  const selectedLetters = tableLetters.filter(gift => letterSelection.has(gift.id));
+  function selectLetters(rows, checked) {
+    setLetterSelection(previous => {
+      const next = new Set(previous);
+      rows.forEach(gift => checked ? next.add(gift.id) : next.delete(gift.id));
+      return next;
+    });
+  }
   const locked = ["Sent", "Mailed", "Sending", "Unconfirmed"].includes(form.mail);
   const field = (key, title, type = "text", extra = {}) =>
     <Form.Group controlId={"gift-" + key} key={key}>
@@ -256,7 +290,7 @@ export default function Donations() {
       <h2>Donations</h2>
       <div className="gift-tools">
         <Button variant="light" aria-label="Refresh ledger" disabled={busy} onClick={() => run()}><FaSync /></Button>
-        <Button disabled={!data} variant="outline-primary" onClick={() => open("Batch export letters")}><FaDownload aria-hidden="true" /> Export letters</Button>
+        <Button disabled={!data} variant="outline-primary" onClick={() => {setDraftsOnly(false); open("Batch export letters");}}><FaDownload aria-hidden="true" /> Export letters</Button>
         <Button disabled={!data} variant="outline-primary" onClick={() => open("Imports & alerts")}>Imports &amp; alerts</Button>
         <Button disabled={!data} onClick={() => open("Record donation")}><FaPlus /> Record donation</Button>
       </div>
@@ -267,7 +301,7 @@ export default function Donations() {
     {data && <>
       {alerts && (review + drafts > 0) && <div className="gift-alert" role="status"><FaBell />
         <button onClick={() => queue("Review")}>{review} deposits to verify</button>
-        <button onClick={() => queue("Letters")}>{drafts} thank-you drafts</button>
+        <button disabled={!drafts} onClick={() => {setDraftsOnly(true); open("Batch export letters");}}>{drafts} thank-you drafts</button>
       </div>}
       <div className="gift-summary">
         <div className="gift-summary-total">
@@ -286,6 +320,7 @@ export default function Donations() {
       </div>
       <div className="gift-ledger">
         <div className="gift-tools">
+          <DownloadLetters letters={selectedLetters}>Export selected letters{selectedLetters.length ? " (" + selectedLetters.length + ")" : ""}</DownloadLetters>
           <Form.Control type="search" placeholder="Search donor name, email, address or reference" aria-label="Search donors and donations" value={query} onChange={e => setQuery(e.target.value)} />
           <Form.Select aria-label="Filter gifts by year" value={year} onChange={e => setYear(e.target.value)}><option value="">All years</option>
             {years.map(y => <option key={y}>{y}</option>)}</Form.Select>
@@ -303,6 +338,9 @@ export default function Donations() {
         {visible.length > 0 && <div className="table-responsive">
           <table className="table gift-table" aria-label="Donations">
             <thead><tr>
+              <th scope="col" className="gift-selection"><Form.Check aria-label="Select all visible letters" disabled={!tableLetters.length}
+                checked={Boolean(tableLetters.length) && selectedLetters.length === tableLetters.length}
+                onChange={e => selectLetters(tableLetters, e.target.checked)} /></th>
               {Object.entries({date: "Date", donor: "Donor", cents: "Amount", method: "Payment method"}).map(([key, title]) =>
                 <th key={key} scope="col" aria-sort={sort.key === key ? sort.direction : undefined}>
                   <button type="button" className="gift-sort-button" onClick={() => setSort(current => ({
@@ -317,6 +355,7 @@ export default function Donations() {
               <th scope="col"><span className="visually-hidden">Details</span></th>
             </tr></thead>
             <tbody>{visible.map(g => <tr key={g.id}>
+              <td className="gift-selection"><Form.Check aria-label={"Select letter for " + (g.name || g.email || "unnamed donor") + " on " + g.date} disabled={!hasLetter(g)} checked={letterSelection.has(g.id)} onChange={e => selectLetters([g], e.target.checked)} /></td>
               <td><time dateTime={g.date}>{g.date}</time></td>
               <th scope="row">{g.name || g.email || "Unnamed donor"}</th>
               <td>{format(g.cents)}</td><td>{g.method}</td>
@@ -326,12 +365,12 @@ export default function Donations() {
         </div>}
       </div>
     </>}
-    <Modal className={["Approve thank-you", "Batch export letters"].includes(dialog) ? "gift-letter" : ""} show={Boolean(dialog) && !closing} centered scrollable size="lg" onHide={() => {if (!busy) {setError(""); setClosing(true);}}}
+    <Modal aria-labelledby="donations-dialog-title" className={["Approve thank-you", "Batch export letters"].includes(dialog) ? "gift-letter" : ""} show={Boolean(dialog) && !closing} centered scrollable size="lg" onHide={() => {if (!busy) {setError(""); setClosing(true);}}}
       onExited={() => {setDialog(""); setClosing(false); setForm({}); setOriginal(null);}}>
-      <Modal.Header closeButton={!busy}><Modal.Title>{dialog}</Modal.Title></Modal.Header>
+      <Modal.Header closeButton={!busy}><Modal.Title id="donations-dialog-title">{dialog}</Modal.Title></Modal.Header>
       <Modal.Body>
         {warning}
-        {dialog === "Batch export letters" && <BatchLetters gifts={gifts} initialYear={summaryYear} />}
+        {dialog === "Batch export letters" && <BatchLetters gifts={draftsOnly ? gifts.filter(waiting) : gifts} initialYear={draftsOnly ? "" : summaryYear} initialSelection={draftsOnly ? [] : letterSelection} />}
         {editing && <Form id="gift-form" onSubmit={e => {e.preventDefault(); run({...form, action: form.id ? "save" : "add"});}}>
           <div className="gift-fields">
             {field("amount", "Amount (USD)", "number", {required: true, step: ".01", min: ".01"})}
@@ -430,7 +469,7 @@ export default function Donations() {
           <Button disabled={busy || ["Sending","Unconfirmed"].includes(form.mail)} type="submit" form="gift-form">Save donation</Button>
         </>}
         {dialog === "Approve thank-you" && <>
-          <Button variant="light" disabled={!letterReady} onClick={() => window.print()}>Save as PDF / Print</Button>
+          <DownloadLetters letters={form.draft?.trim() ? [form] : []}>{letterReady ? "Download PDF" : "Download draft PDF"}</DownloadLetters>
           <Button variant="outline-primary" disabled={busy || !letterReady || !waiting(form)} onClick={() => {
             if (window.confirm("Confirm you mailed this letter separately? This closes the draft.")) {
               run({action:"mailed", id:form.id, version:form.version, approved:true});
