@@ -88,6 +88,19 @@ function Admin({managerView = false}) {
     return () => {active = false; clearInterval(timer);};
   }, [canManageUsers, activeTab]);
 
+  const dashboardShell = useRef(null);
+  useEffect(() => {
+    const navigation = document.querySelector(".navbar-bcb");
+    const shell = dashboardShell.current;
+    if (!navigation || !shell) return;
+    const resize = () => shell.style.setProperty("--dashboard-nav-height", navigation.getBoundingClientRect().height + "px");
+    resize();
+    if (!window.ResizeObserver) return;
+    const observer = new ResizeObserver(resize);
+    observer.observe(navigation);
+    return () => observer.disconnect();
+  }, []);
+
   const [showEventModal, setShowEventModal] = useState(false);
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [selectedEventForEmail, setSelectedEventForEmail] = useState(null);
@@ -793,7 +806,7 @@ function Admin({managerView = false}) {
   return (
     <div className="admin-page min-vh-100">
       <Container fluid>
-        <div className="dashboard-shell">
+        <div className="dashboard-shell" ref={dashboardShell}>
           <aside className="dashboard-sidebar">
             {phoneLayout && <button type="button" className="dashboard-menu-item" aria-expanded={menuOpen}
               aria-controls="dashboard-navigation" onClick={() => setMenuOpen(!menuOpen)}>

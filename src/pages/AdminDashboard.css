@@ -112,16 +112,35 @@
 .dashboard-signout:hover {background: #613d4c}
 .dashboard-intro, .dashboard-content {min-width: 0}
 @media (min-width: 901px) {
-  .dashboard-shell {row-gap: 0}
-  .dashboard-intro {grid-area: 1 / 2}
-  .dashboard-sidebar {
-    grid-area: 2 / 1;
-    position: sticky;
-    top: 5.5rem;
-    max-height: calc(100dvh - 6.5rem);
-    overflow-y: auto;
+  .admin-page {padding-block: 0}
+  .admin-page > .container-fluid {padding-inline: 0}
+  .dashboard-shell {
+    grid-template-columns: clamp(14rem, 17vw, 16rem) minmax(0, 1fr);
+    gap: 0;
+    --dashboard-nav-height: 4.75rem;
   }
-  .dashboard-content {grid-area: 2 / 2}
+  .dashboard-intro {
+    grid-area: 1 / 2;
+    padding: clamp(1rem, 3vw, 2.75rem) clamp(1rem, 3vw, 3rem) 0;
+  }
+  .dashboard-sidebar {
+    grid-area: 1 / 1 / 3 / 2;
+    position: sticky;
+    top: var(--dashboard-nav-height);
+    height: calc(100dvh - var(--dashboard-nav-height));
+    border-radius: 0;
+    min-width: 0;
+    overflow: hidden auto;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dashboard-sidebar-title,
+  .dashboard-menu-item {white-space: normal; overflow-wrap: anywhere}
+  .dashboard-sidebar-title img {flex: none}
+  .dashboard-content {
+    grid-area: 2 / 2;
+    padding: 0 clamp(1rem, 3vw, 3rem) clamp(1rem, 3vw, 2.75rem);
+  }
 }
 .dashboard-security {max-width: 38rem}
 .dashboard-role {
