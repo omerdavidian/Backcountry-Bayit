@@ -3,7 +3,7 @@ const Papa = require("papaparse");
 const columns = ["date", "amount", "method", "reference", "name", "email", "campaign", "notes"];
 const sheetColumns = {
   firstName: "Name", lastName: "Last Name", organization: "Description/Organization",
-  type: "Type", extra: "Column 15", fees: "Fees", percent: "Percent",
+  type: "Type", fees: "Fees", percent: "Percent",
   net: "Total After Fees", status: "Status", payment: "Form of Payment",
   submittedBy: "Connection/Submitted By", contact: "Contact",
   deductionNote: "Bigger donation over $250 requier proof for any deduction",

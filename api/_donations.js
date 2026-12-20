@@ -15,7 +15,7 @@ function clean(value, max = 180) {
   return value.trim();
 }
 
-const sheetFields = ["firstName", "lastName", "organization", "type", "extra", "fees", "percent", "net",
+const sheetFields = ["firstName", "lastName", "organization", "type", "fees", "percent", "net",
   "status", "payment", "submittedBy", "contact", "deductionNote"];
 
 function details(input) {
