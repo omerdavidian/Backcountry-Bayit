@@ -42,7 +42,9 @@ test('admin only, transaction deduplication, review before approval and concurre
   expect(records.get(id).cents).toBe(3515);
   const approve = {id,action:'approve',version:1,approved:true};
   expect((await post(approve)).code).toBe(409);
-  expect((await post({...gift,id,action:'save',version:1,status:'Received',draft:'Thank you Alex'})).code).toBe(200);
+  expect((await post({...gift,id,action:'save',version:1,status:'Received',method:'Check',draft:'Thank you Alex'})).code).toBe(200);
+  expect(records.get(id).method).toBe('Check');
+  expect((await post(input)).data.skipped).toBe(1);
   expect((await post(approve)).code).toBe(409);
   expect(send).not.toHaveBeenCalled();
   const results = await Promise.all([1,2].map(() => post({...approve,version:2})));

@@ -183,7 +183,7 @@ export default function Donations() {
           <table className="table"><thead><tr>{["Date", "Amount", ...Object.values(sheetColumns), "Ledger status", "Details"].map(title =>
             <th key={title} scope="col">{title}</th>)}</tr></thead>
             <tbody>{visible.map(g => <tr key={g.id}><td>{g.date}</td><td>{format(g.cents)}</td>
-              {Object.keys(sheetColumns).map(key => <td key={key}>{g.sheet?.[key] || "—"}</td>)}
+              {Object.keys(sheetColumns).map(key => <td key={key}>{key === "payment" ? g.method : g.sheet?.[key] || "—"}</td>)}
               <td>{g.status}</td><td><Button size="sm" variant="outline-primary" onClick={() => open("Donation details", g)}>View</Button></td>
             </tr>)}</tbody>
           </table>
@@ -205,7 +205,7 @@ export default function Donations() {
             {field("amount", "Amount (USD)", "number", {required: true, step: ".01", min: ".01"})}
             {field("date", "Gift date", "date", {required: true})}
             <Form.Group controlId="gift-method"><Form.Label>Payment method</Form.Label>
-              <Form.Select disabled={Boolean(form.id)} value={form.method} onChange={e => setForm({...form, method: e.target.value})}>
+              <Form.Select disabled={["Sending", "Unconfirmed"].includes(form.mail)} value={form.method} onChange={e => setForm({...form, method: e.target.value})}>
                 {data.methods.map(m => <option key={m}>{m}</option>)}</Form.Select></Form.Group>
             {field("reference", "Transaction reference", "text", {disabled: Boolean(form.id), placeholder: "No account or card numbers"})}
             {field("name", "Donor name")}
@@ -219,7 +219,7 @@ export default function Donations() {
           {form.sheet && <details className="mt-3" open>
             <summary>Google Sheet details</summary>
             <dl className="gift-fields mt-2">{Object.entries(sheetColumns).map(([key, title]) =>
-              <div key={key}><dt>{title}</dt><dd>{form.sheet[key] || "—"}</dd></div>)}</dl>
+              <div key={key}><dt>{key === "payment" ? "Original form of payment" : title}</dt><dd>{form.sheet[key] || "—"}</dd></div>)}</dl>
           </details>}
           {history.length > 0 && <p className="mt-3">Giving history for this email · {history.length} gifts · {format(history.reduce((s,g) => s + g.cents, 0))}</p>}
           {form.id ? <div className="mt-3">
@@ -248,7 +248,7 @@ export default function Donations() {
               <dt>Donor</dt><dd>{form.name || form.email || "Anonymous donor"}{form.name && form.email && <><br />{form.email}</>}</dd>
               <dt>Gift date</dt><dd>{form.date}</dd>
               <dt>Gift amount</dt><dd>{format(form.cents)} USD</dd>
-              {form.method && <><dt>Payment method</dt><dd>{form.sheet?.payment || form.method}</dd></>}
+              {form.method && <><dt>Payment method</dt><dd>{form.method}</dd></>}
               {form.campaign && <><dt>Campaign</dt><dd>{form.campaign}</dd></>}
             </dl>
             <p className="gift-letter-message">{form.draft}</p>
