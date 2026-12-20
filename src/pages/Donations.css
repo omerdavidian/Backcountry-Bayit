@@ -50,3 +50,7 @@
   .gift-letterhead, .gift-letter-details {break-inside: avoid}
   .gift-letter-page {color: #162635; font-size: 11pt}
 }
+.gift-sort-button {display: inline-flex; align-items: center; gap: .35rem; border: 0; background: transparent; color: inherit; font: inherit; padding: .2rem 0; text-align: inherit}
+.gift-sort-button:hover {text-decoration: underline}
+.gift-sort-button:focus-visible {outline: 2px solid currentColor; outline-offset: 3px}
+.gift-sort-button span {flex-shrink: 0}

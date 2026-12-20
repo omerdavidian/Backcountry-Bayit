@@ -38,6 +38,7 @@ export default function Donations() {
   const [method, setMethod] = useState("");
   const [year, setYear] = useState("");
   const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState({key: "date", direction: "descending"});
   const [dialog, setDialog] = useState("");
   const [closing, setClosing] = useState(false);
   const [original, setOriginal] = useState(null);
@@ -78,6 +79,12 @@ export default function Donations() {
     (!year || g.date.startsWith(year)) && (!method || g.method === method) &&
     (!filter || (filter === "Letters" ? waiting(g) : filter === g.status || filter === g.mail)) &&
     [g.name, g.email, g.campaign, g.reference, g.source, g.sheet?.organization, g.sheet?.submittedBy, g.address].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  visible.sort((a, b) => {
+    const value = gift => sort.key === "donor" ? (gift.name || gift.email || "Unnamed donor") : gift[sort.key];
+    const difference = sort.key === "cents" ? a.cents - b.cents :
+      value(a).localeCompare(value(b), undefined, {sensitivity: "base", numeric: true});
+    return (sort.direction === "ascending" ? difference : -difference) || b.date.localeCompare(a.date);
+  });
   const years = [...new Set(gifts.map(g => g.date.slice(0, 4)))].sort().reverse();
   const received = gifts.filter(g => g.status === "Received" && (!summaryYear || g.date.startsWith(summaryYear)));
   const total = received.reduce((sum, g) => sum + g.cents, 0);
@@ -195,8 +202,18 @@ export default function Donations() {
         {visible.length > 0 && <div className="table-responsive">
           <table className="table gift-table" aria-label="Donations">
             <thead><tr>
-              <th scope="col">Date</th><th scope="col">Donor</th><th scope="col">Amount</th>
-              <th scope="col">Payment method</th><th scope="col"><span className="visually-hidden">Details</span></th>
+              {Object.entries({date: "Date", donor: "Donor", cents: "Amount", method: "Payment method"}).map(([key, title]) =>
+                <th key={key} scope="col" aria-sort={sort.key === key ? sort.direction : undefined}>
+                  <button type="button" className="gift-sort-button" onClick={() => setSort(current => ({
+                    key,
+                    direction: current.key === key
+                      ? (current.direction === "ascending" ? "descending" : "ascending")
+                      : (key === "date" || key === "cents" ? "descending" : "ascending"),
+                  }))}>
+                    {title} <span aria-hidden="true">{sort.key === key ? (sort.direction === "ascending" ? "↑" : "↓") : "↕"}</span>
+                  </button>
+                </th>)}
+              <th scope="col"><span className="visually-hidden">Details</span></th>
             </tr></thead>
             <tbody>{visible.map(g => <tr key={g.id}>
               <td><time dateTime={g.date}>{g.date}</time></td>
