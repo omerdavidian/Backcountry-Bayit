@@ -12,10 +12,11 @@ beforeEach(() => {
   records = new Map();
   const doc = id => ({id, update: data => records.set(id, {...records.get(id), ...data})});
   const snapshot = ref => ({id: ref.id, ref, exists: records.has(ref.id), get: key => records.get(ref.id)?.[key], data: () => records.get(ref.id)});
-  const tx = {get: snapshot, getAll: (...refs) => refs.map(snapshot), create: (ref,data) => records.set(ref.id,data),
+  const ledger = {doc};
+  const tx = {get: ref => ref === ledger ? {docs: [...records.keys()].map(id => snapshot(doc(id)))} : snapshot(ref), getAll: (...refs) => refs.map(snapshot), create: (ref,data) => records.set(ref.id,data),
     update: (ref,data) => ref.update(data)};
   let tail = Promise.resolve();
-  const db = {collection: () => ({doc}), runTransaction: callback => {
+  const db = {collection: () => ledger, runTransaction: callback => {
     const result = tail.then(() => callback(tx));
     tail = result.catch(() => {});
     return result;
@@ -85,4 +86,16 @@ test('provider feeds queue USD receipts, skip bank payouts, and tolerate retries
     global.fetch = original;
     for (const key of keys) delete process.env[key];
   }
+});
+
+test('donor profile updates reviewed gifts and leaves unrelated gifts and email delivery alone', async () => {
+  await post({action:'import',rows:[{...gift,email:''},{...gift,email:'',reference:'second'}, {...gift,name:'Another',reference:'third'}]});
+  const [first,second,third] = records.keys();
+  const change = {action:'saveDonor',id:first,version:1,email:'new@example.test',address:'PO Box 100',ids:[first]};
+  expect((await post(change)).code).toBe(409);
+  expect((await post({...change,ids:[first,second]})).data.updated).toBe(2);
+  expect(records.get(first).donorId).toBe(records.get(second).donorId);
+  expect(records.get(second)).toMatchObject({email:'new@example.test',address:'PO Box 100'});
+  expect(records.get(third).email).toBe(gift.email);
+  expect(send).not.toHaveBeenCalled();
 });

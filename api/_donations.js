@@ -1,4 +1,4 @@
-const {createHash, timingSafeEqual} = require("node:crypto");
+const {createHash, randomUUID, timingSafeEqual} = require("node:crypto");
 const {Resend} = require("resend");
 const {feeds, sync} = require("./_donationFeeds");
 const {requireAdmin} = require("./_auth");
@@ -32,6 +32,48 @@ function details(input) {
   return {date, cents, method: input.method, reference: clean(input.reference), email,
     name: clean(input.name), campaign: clean(input.campaign), notes: clean(input.notes, 2000),
     ...(input.sheet && {sheet: Object.fromEntries(sheetFields.map(key => [key, clean(input.sheet[key], 2000)]))})};
+}
+
+function linkedGifts(anchor, gifts) {
+  const normalize = name => (name || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const emailProfiles = new Set(gifts.filter(gift => anchor.email && gift.email === anchor.email && gift.donorId).map(gift => gift.donorId));
+  const profileId = anchor.donorId || (emailProfiles.size === 1 ? [...emailProfiles][0] : null);
+  return gifts.filter(gift => {
+    if (gift.id === anchor.id) return true;
+    if (gift.donorId) return gift.donorId === profileId;
+    if (anchor.email) return gift.email === anchor.email;
+    return !anchor.donorId && !gift.email && normalize(anchor.name) && normalize(gift.name) === normalize(anchor.name);
+  });
+}
+
+async function saveDonor(db, body, uid) {
+  const email = clean(body.email, 254).toLowerCase();
+  const address = clean(body.address, 500);
+  if (email && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) throw fail(400, "Enter one valid donor email.");
+  if (!Array.isArray(body.ids) || !body.ids.length || body.ids.length > 400) throw fail(400, "Review the gifts to update.");
+  return db.runTransaction(async tx => {
+    const snapshot = await tx.get(db.collection("donations"));
+    const gifts = snapshot.docs.map(doc => ({...doc.data(), id: doc.id, ref: doc.ref}));
+    const anchor = gifts.find(gift => gift.id === body.id);
+    if (!anchor || anchor.version !== body.version) throw fail(409, "The donation changed. Refresh and review the donor again.");
+    const matches = linkedGifts(anchor, gifts);
+    const ids = new Set(body.ids);
+    if (ids.size !== matches.length || matches.some(gift => !ids.has(gift.id))) {
+      throw fail(409, "The donor’s gifts changed. Refresh and review the list again.");
+    }
+    if (matches.some(gift => ["Sending", "Unconfirmed"].includes(gift.mail))) {
+      throw fail(409, "Resolve the pending email delivery before changing this donor’s contact information.");
+    }
+    if (email && gifts.some(gift => !ids.has(gift.id) && gift.email === email)) {
+      throw fail(409, "That email already belongs to other gifts. Review the donor records before changing it.");
+    }
+    const donorId = anchor.donorId || matches.find(gift => gift.donorId)?.donorId || randomUUID();
+    for (const gift of matches) {
+      tx.update(gift.ref, {donorId, email, address, version: gift.version + 1, updatedBy: uid,
+        updatedAt: new Date().toISOString(), ...(gift.mail === "Sent" && !gift.sentTo && {sentTo: gift.email})});
+    }
+    return {saved: true, updated: matches.length};
+  });
 }
 
 function letter(gift) {
@@ -103,7 +145,7 @@ async function change(db, body, uid) {
       return current;
     }
     if (!["Received", "Review", "Refunded", "Voided"].includes(body.status)) throw fail(400, "Invalid status.");
-    const next = details({...body, method: body.method ?? current.method, reference: current.reference});
+    const next = details({...body, email: current.email, method: body.method ?? current.method, reference: current.reference});
     if (["Sent", "Mailed"].includes(current.mail)) {
       tx.update(ref, {...update, status: body.status, method: next.method, notes: next.notes, campaign: next.campaign});
     } else {
@@ -130,7 +172,7 @@ async function change(db, body, uid) {
   const accepted = result?.data?.id;
   const rejected = result?.error?.statusCode >= 400 && result.error.statusCode < 500;
   await ref.update({mail: accepted ? "Sent" : rejected ? "Draft" : "Unconfirmed",
-    providerId: accepted || null, submittedAt: accepted ? new Date().toISOString() : null, version: gift.version + 2});
+    providerId: accepted || null, ...(accepted && {sentTo: gift.email}), submittedAt: accepted ? new Date().toISOString() : null, version: gift.version + 2});
   if (!accepted) throw fail(502, rejected ? "Provider rejected the letter. Check the address." : "Delivery uncertain. Check Resend before retrying.");
   return {sent: true};
 }
@@ -179,6 +221,7 @@ module.exports = async (req, res) => {
         feeds: feeds(), importReady: Boolean(secret && secret.length >= 32), emailReady: Boolean(process.env.RESEND_API_KEY)});
     }
     if (req.method !== "POST") throw fail(405, "Method not allowed.");
+    if (body.action === "saveDonor") return res.json(await saveDonor(db, body, decoded.uid));
     if (body.action === "sync") return res.json(await sync(db, body.source, insert, decoded.uid));
     if (body.action === "add") return res.json(await insert(db, [body], "Manual", decoded.uid));
     if (body.action === "import") return res.json(await insert(db, body.rows, "CSV", decoded.uid));
