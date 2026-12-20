@@ -18,15 +18,15 @@
 .gift-summary-total .form-select {width: 10rem; margin-bottom: .65rem}
 .admin-page .gift-table :is(th, td) {padding: .75rem 1rem}
 .admin-page .gift-table tbody th {background: transparent; font-size: inherit; color: inherit; white-space: normal; overflow-wrap: anywhere}
-.gift-table :is(th, td):nth-child(3) {text-align: right}
-.gift-table td:first-child, .gift-table td:nth-child(3) {white-space: nowrap}
+.gift-table :is(th, td):nth-child(4) {text-align: right}
+.gift-table td:nth-child(2), .gift-table td:nth-child(4) {white-space: nowrap}
 .gift-table td:last-child {text-align: right}
 .gift-table tbody tr:hover {background: #f4f8fc}
 .gift-fields {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem}
 @media(max-width: 760px) {
   .gift-fields {grid-template-columns: 1fr}
   .admin-page .gift-table :is(th, td) {padding: .65rem .45rem; font-size: .8rem}
-  .admin-page .gift-table thead th:nth-child(4) {white-space: normal}
+  .admin-page .gift-table thead th:nth-child(5) {white-space: normal}
   .gift-table .btn {min-height: 38px}
   .gift-summary {gap: .5rem}
   .gift-tools .btn {flex: 1; font-size: .9rem}
@@ -68,3 +68,6 @@
     padding: 0;
   }
 }
+
+.gift-table .gift-selection {width: 1%; padding-inline: .55rem}
+.gift-selection .form-check {margin: 0}
