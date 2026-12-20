@@ -103,9 +103,9 @@ async function change(db, body, uid) {
       return current;
     }
     if (!["Received", "Review", "Refunded", "Voided"].includes(body.status)) throw fail(400, "Invalid status.");
-    const next = details({...body, method: current.method, reference: current.reference});
+    const next = details({...body, method: body.method ?? current.method, reference: current.reference});
     if (["Sent", "Mailed"].includes(current.mail)) {
-      tx.update(ref, {...update, status: body.status, notes: next.notes, campaign: next.campaign});
+      tx.update(ref, {...update, status: body.status, method: next.method, notes: next.notes, campaign: next.campaign});
     } else {
       const draft = clean(body.draft, 6000);
       const goodsStatement = clean(body.goodsStatement, 1000);
